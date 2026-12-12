@@ -24,6 +24,7 @@ import org.videolan.libvlc.LibVLC
 fun SettingsScreen() {
     val t = LocalTokens.current
     var clear by remember { mutableStateOf(false) }
+    var phone by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.l).padding(bottom = tabBarClearance())) {
         ScreenHeader("Settings")
 
@@ -90,6 +91,12 @@ fun SettingsScreen() {
             ToggleRow(Icons.Rounded.Explicit, "Show the Adult 18+ tab", "Playlists put XXX / 18+ channels and videos in their own tab. Turn off to hide that tab and leave them out of search.", Prefs.plAdult) { Prefs.putPlAdult(it) }
         }
 
+        SectionLabel("Phone remote")
+        Group {
+            RowItem(Icons.Rounded.PhonelinkRing, "Control from your phone",
+                if (Prefs.remoteOn) "On · scan the QR code to add playlists and pick channels from a phone" else "Off · add playlists and pick channels from a phone on the same Wi-Fi") { phone = true }
+        }
+
         SectionLabel("History")
         Group {
             RowItem(Icons.Rounded.DeleteSweep, "Clear watch history", "${History.items.size} items · resume spots and Continue watching") { clear = true }
@@ -104,6 +111,7 @@ fun SettingsScreen() {
         Spacer(Modifier.height(Space.l))
     }
 
+    if (phone) com.reel.player.remote.PhoneRemoteDialog { phone = false }
     if (clear) AlertDialog(
         onDismissRequest = { clear = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.xl),
         title = { T("Clear watch history?", Type.title) },

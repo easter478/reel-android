@@ -22,6 +22,8 @@ class ReelApp : Application(), SingletonImageLoader.Factory {
         com.reel.player.data.PlLibrary.init(this)
         com.reel.player.data.Epg.init(this)
         com.reel.player.data.Xtream.init(this)
+        registerActivityLifecycleCallbacks(com.reel.player.remote.ForegroundWatch)
+        com.reel.player.remote.RemoteServer.init(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

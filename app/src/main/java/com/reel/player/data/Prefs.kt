@@ -54,6 +54,8 @@ object Prefs {
     var plGrid by mutableStateOf(setOf("Movie", "Series")); private set
     var plAdult by mutableStateOf(true); private set
     var plPreview by mutableStateOf(true); private set
+    /** Phone remote web page (QR code). On by default on TVs, off on phones until the QR screen is opened. */
+    var remoteOn by mutableStateOf(false); private set
     var defaultSpeed by mutableFloatStateOf(1f); private set
 
     fun init(ctx: Context) {
@@ -78,6 +80,7 @@ object Prefs {
         plGrid = sp.getStringSet("plGrid", null)?.toSet() ?: setOf("Movie", "Series")
         plAdult = sp.getBoolean("plAdult", true)
         plPreview = sp.getBoolean("plPreview", true)
+        remoteOn = sp.getBoolean("remoteOn", com.reel.player.ui.Tv.on)
         defaultSpeed = sp.getFloat("defaultSpeed", 1f)
     }
 
@@ -112,6 +115,7 @@ object Prefs {
     fun putLibraryLayout(v: LibLayout) { libraryLayout = v; sp.edit().putString("libraryLayout", v.name).apply() }
     fun putThumbCycle(v: Boolean) { thumbCycle = v; sp.edit().putBoolean("thumbCycle", v).apply() }
     fun putPlPreview(v: Boolean) { plPreview = v; sp.edit().putBoolean("plPreview", v).apply() }
+    fun putRemoteOn(v: Boolean) { remoteOn = v; sp.edit().putBoolean("remoteOn", v).apply() }
     fun putPlAdult(v: Boolean) { plAdult = v; sp.edit().putBoolean("plAdult", v).apply() }
     fun putPlGrid(kind: String, grid: Boolean) { plGrid = if (grid) plGrid + kind else plGrid - kind; sp.edit().putStringSet("plGrid", plGrid).apply() }
     fun putDefaultSpeed(v: Float) { defaultSpeed = v; sp.edit().putFloat("defaultSpeed", v).apply() }

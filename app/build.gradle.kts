@@ -26,8 +26,8 @@ android {
         applicationId = "com.reel.player"
         minSdk = 29
         targetSdk = 37
-        versionCode = 14
-        versionName = "1.6.0"
+        versionCode = 15
+        versionName = "1.7.0"
     }
 
     signingConfigs {
@@ -91,6 +91,8 @@ dependencies {
     implementation("org.videolan.android:libvlc-all:3.7.8")
     // WebDAV (PROPFIND) browsing
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    // QR code for the phone remote
+    implementation("com.google.zxing:core:3.5.3")
     // Media session / notification for background play
     implementation("androidx.media:media:1.8.0")
     // libVLC pulls the old legacy-support fragment; lift it so ActivityResult APIs are safe

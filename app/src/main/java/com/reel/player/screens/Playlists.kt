@@ -54,6 +54,7 @@ fun M3uEntry.toPlay() = PlayItem(url, title, opts = opts, keepHistory = false)
 fun PlaylistsScreen() {
     val t = LocalTokens.current
     var adding by remember { mutableStateOf<Boolean?>(null) } // true = link, false = file
+    var phone by remember { mutableStateOf(false) }
 
     // Lists saved before 1.2.1 have no breakdown yet: read them one by one in the background to fill it in.
     val missing = Playlists.list.filter { it.stats == null }.map { it.id }
@@ -63,6 +64,7 @@ fun PlaylistsScreen() {
         horizontalArrangement = Arrangement.spacedBy(Space.m), verticalArrangement = Arrangement.spacedBy(Space.m)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             ScreenHeader("Playlists", "M3U files and links") {
+                IconBtn(Icons.Rounded.PhonelinkRing, "Add from your phone") { phone = true }
                 IconBtn(Icons.Rounded.Add, "Add a playlist", filled = true) { adding = true }
             }
         }
@@ -76,6 +78,8 @@ fun PlaylistsScreen() {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     PrimaryButton("Add a link", Modifier.fillMaxWidth(), icon = Icons.Rounded.Link) { adding = true }
                     SecondaryButton("Choose a file", Modifier.fillMaxWidth(), icon = Icons.Rounded.FileOpen) { adding = false }
+                    // easiest on a TV: type the link or pick the file on a phone
+                    SecondaryButton("Add from your phone", Modifier.fillMaxWidth(), icon = Icons.Rounded.PhonelinkRing) { phone = true }
                 }
             }
         } else {
@@ -84,6 +88,7 @@ fun PlaylistsScreen() {
         }
     }
     adding?.let { AddPlaylistSheet(it) { adding = null } }
+    if (phone) com.reel.player.remote.PhoneRemoteDialog { phone = false }
 }
 
 @Composable

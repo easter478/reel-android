@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0B0B0D" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<title>Reel remote</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23E11D48'/%3E%3Cpath d='M26 20l18 12-18 12z' fill='white'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --accent: #E11D48; --accent-text: #FB7185; --on-accent: #fff;
+    --text: #F5F5F7; --muted: rgba(245,245,247,.62); --faint: rgba(245,245,247,.38);
+    --tint: rgba(255,255,255,.07); --tint-strong: rgba(255,255,255,.11); --hair: rgba(255,255,255,.10);
+    --chrome: rgba(28,28,30,.55); --wash1: #1C1C1E; --wash2: #0B0B0D; --good: #22C55E; --bad: #F87171;
+    --accent-soft: rgba(225,29,72,.20);
+    --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 28px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --accent-text: #BE123C; --text: #1C1C1E; --muted: rgba(28,28,30,.68); --faint: rgba(28,28,30,.40);
+      --tint: rgba(255,255,255,.62); --tint-strong: rgba(255,255,255,.85); --hair: rgba(0,0,0,.08);
+      --chrome: rgba(255,255,255,.62); --wash1: #F2F2F7; --wash2: #E5E5EA; --good: #16A34A; --bad: #DC2626;
+      --accent-soft: rgba(225,29,72,.12);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif; color: var(--text);
+    background: radial-gradient(120% 60% at 85% -10%, rgba(225,29,72,.16), transparent 60%), linear-gradient(180deg, var(--wash1), var(--wash2)) fixed;
+    min-height: 100vh; padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  button, input { font: inherit; color: inherit; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 0 16px; }
+  header { display: flex; align-items: center; gap: 12px; padding: calc(14px + env(safe-area-inset-top)) 0 10px; }
+  .logo { width: 36px; height: 36px; border-radius: 11px; background: linear-gradient(135deg, var(--accent), rgba(225,29,72,.6)); display: grid; place-items: center; flex: none; }
+  .logo svg { width: 18px; height: 18px; }
+  h1 { font-size: 28px; font-weight: 750; letter-spacing: -.02em; margin: 0; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); display: inline-block; margin-right: 6px; vertical-align: 1px; }
+  .dot.off { background: var(--bad); }
+  .card { background: var(--tint); border: 1px solid var(--hair); border-radius: var(--r-lg); backdrop-filter: blur(20px) saturate(1.3); -webkit-backdrop-filter: blur(20px) saturate(1.3); }
+  .label { text-transform: uppercase; font-size: 12px; font-weight: 650; letter-spacing: .06em; color: var(--muted); margin: 22px 4px 8px; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .hidden { display: none !important; }
+
+  /* now playing */
+  .now { padding: 18px; }
+  .now .title { font-size: 20px; font-weight: 700; margin: 2px 0 2px; overflow-wrap: anywhere; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .05em; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: var(--on-accent); }
+  .badge.soft { background: var(--accent-soft); color: var(--accent-text); }
+  .seek { margin: 18px 0 4px; }
+  .times { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 6px; }
+
+  /* thin track + round bead + halo + value bubble */
+  .slider { position: relative; height: 28px; touch-action: none; cursor: pointer; }
+  .slider .track { position: absolute; left: 0; right: 0; top: 13px; height: 3px; border-radius: 3px; background: var(--hair); }
+  .slider .fill { position: absolute; left: 0; top: 13px; height: 3px; border-radius: 3px; background: var(--accent); }
+  .slider .bead { position: absolute; top: 6px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); transition: box-shadow .15s; }
+  .slider.drag .bead { box-shadow: 0 0 0 8px var(--accent-soft), 0 1px 4px rgba(0,0,0,.35); }
+  .slider .bubble { position: absolute; bottom: 30px; transform: translateX(-50%); background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 650; padding: 3px 8px; border-radius: 8px; opacity: 0; transition: opacity .15s; pointer-events: none; font-variant-numeric: tabular-nums; }
+  .slider.drag .bubble { opacity: 1; }
+
+  .controls { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
+  .btn-round { width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--hair); background: var(--tint-strong); display: grid; place-items: center; cursor: pointer; transition: transform .12s; }
+  .btn-round:active { transform: scale(.92); }
+  .btn-round svg { width: 24px; height: 24px; fill: currentColor; }
+  .btn-round.big { width: 72px; height: 72px; background: var(--accent); color: var(--on-accent); border: none; box-shadow: 0 8px 24px rgba(225,29,72,.35); }
+  .btn-round.big svg { width: 34px; height: 34px; }
+  .row2 { display: flex; gap: 10px; margin-top: 14px; }
+  .pill { flex: 1; height: 46px; border-radius: 999px; border: 1px solid var(--hair); background: var(--tint); display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
+  .pill svg { width: 20px; height: 20px; fill: currentColor; }
+  .pill:active { transform: scale(.97); }
+  .empty { padding: 26px 18px; text-align: center; }
+
+  /* chips + segmented */
+  .seg { display: flex; padding: 4px; gap: 4px; border-radius: 999px; background: var(--tint); border: 1px solid var(--hair); }
+  .seg button { flex: 1; border: none; background: transparent; padding: 9px 6px; border-radius: 999px; font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .seg button.on { background: var(--accent); color: var(--on-accent); }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; border: 1px solid var(--hair); background: var(--tint); border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .chip.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .chip .n { opacity: .65; font-weight: 500; margin-left: 4px; }
+
+  .search { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px; border-radius: var(--r-md); }
+  .search svg { width: 18px; height: 18px; fill: var(--muted); flex: none; }
+  .search input { flex: 1; border: none; outline: none; background: transparent; min-width: 0; }
+
+  .list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-md); cursor: pointer; text-align: left; width: 100%; }
+  .item:active { transform: scale(.985); }
+  .item.playing { border-color: var(--accent); background: var(--accent-soft); }
+  .thumb { width: 48px; height: 48px; border-radius: var(--r-sm); background: var(--tint-strong); flex: none; display: grid; place-items: center; overflow: hidden; }
+  .thumb img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
+  .thumb svg { width: 22px; height: 22px; fill: var(--muted); }
+  .item .t { font-weight: 650; font-size: 15px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .item .s { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .grow { flex: 1; min-width: 0; }
+  .item .go { width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); display: grid; place-items: center; flex: none; }
+  .item .go svg { width: 16px; height: 16px; fill: var(--accent-text); }
+  .more { margin: 12px auto 0; display: block; }
+  .back { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; color: var(--accent-text); font-weight: 650; padding: 8px 0; cursor: pointer; }
+  .back svg { width: 18px; height: 18px; fill: currentColor; }
+
+  /* forms */
+  .form { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin: 0 4px 6px; }
+  .field .box { display: flex; align-items: center; height: 50px; border-radius: var(--r-md); background: var(--tint-strong); border: 1px solid var(--hair); padding: 0 14px; gap: 8px; }
+  .field .box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .field input { flex: 1; border: none; outline: none; background: transparent; min-width: 0; }
+  .field .help { font-size: 12.5px; color: var(--muted); margin: 6px 4px 0; }
+  .eye { border: none; background: none; cursor: pointer; padding: 6px; display: grid; }
+  .eye svg { width: 20px; height: 20px; fill: var(--muted); }
+  .primary { height: 50px; border: none; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 700; cursor: pointer; }
+  .primary:disabled { opacity: .5; }
+  .drop { border: 1.5px dashed var(--hair); border-radius: var(--r-lg); padding: 26px 16px; text-align: center; cursor: pointer; background: var(--tint); }
+  .drop svg { width: 30px; height: 30px; fill: var(--accent-text); }
+  .bar { height: 4px; border-radius: 4px; background: var(--hair); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .msg { font-size: 14px; }
+  .msg.bad { color: var(--bad); } .msg.good { color: var(--good); }
+
+  /* tab bar */
+  nav { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); width: min(420px, calc(100% - 32px)); height: 64px; display: flex; padding: 0 8px;
+        border-radius: var(--r-xl); background: var(--chrome); border: 1px solid var(--hair); backdrop-filter: blur(30px) saturate(1.4); -webkit-backdrop-filter: blur(30px) saturate(1.4); box-shadow: 0 10px 30px rgba(0,0,0,.25); z-index: 5; }
+  nav button { flex: 1; border: none; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11.5px; font-weight: 600; color: var(--muted); cursor: pointer; }
+  nav button svg { width: 24px; height: 24px; fill: currentColor; }
+  nav button.on { color: var(--accent-text); }
+  .toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); background: var(--text); color: var(--wash2); padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; opacity: 0; transition: .25s; pointer-events: none; z-index: 6; max-width: calc(100% - 40px); text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .pair { text-align: center; padding: 60px 24px; }
+  .pair svg { width: 56px; height: 56px; fill: var(--accent-text); }
+  .spin { width: 18px; height: 18px; border: 2px solid var(--hair); border-top-color: var(--accent); border-radius: 50%; animation: s .8s linear infinite; display: inline-block; vertical-align: -3px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></symbol>
+  <symbol id="i-back10" viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16.3" font-size="6.5" font-weight="700" text-anchor="middle" font-family="sans-serif">10</text></symbol>
+  <symbol id="i-fwd10" viewBox="0 0 24 24"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/><text x="12" y="16.3" font-size="6.5" font-weight="700" text-anchor="middle" font-family="sans-serif">10</text></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-voldown" viewBox="0 0 24 24"><path d="M5 9v6h4l5 5V4L9 9H5zm11.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></symbol>
+  <symbol id="i-volup" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M16.5 12A4.5 4.5 0 0 0 14 8v2.2l2.4 2.4c.1-.2.1-.4.1-.6zM19 12c0 .9-.2 1.8-.5 2.6l1.5 1.5A9 9 0 0 0 14 3.2v2.1A7 7 0 0 1 19 12zM4.3 3 3 4.3 7.7 9H3v6h4l5 5v-6.7l4.3 4.2a7 7 0 0 1-2.3 1.2v2.1a9 9 0 0 0 3.7-1.8l2 2 1.3-1.3L4.3 3zM12 4 9.9 6.1 12 8.2V4z"/></symbol>
+  <symbol id="i-remote" viewBox="0 0 24 24"><path d="M15 2H9a3 3 0 0 0-3 3v14a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V5a3 3 0 0 0-3-3zm-3 4.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM9.5 15h2v2h-2zm3 0h2v2h-2zm-3 3h2v2h-2zm3 0h2v2h-2z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 5h18v2H3zm0 6h12v2H3zm0 6h12v2H3zm14-3 5 3-5 3z"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24"><path d="M21 6h-7.6l3.3-3.3-.7-.7L12 6 8 2l-.7.7L10.6 6H3a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm0 13H3V8h18z"/></symbol>
+  <symbol id="i-movie" viewBox="0 0 24 24"><path d="m18 4 2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V4z"/></symbol>
+  <symbol id="i-series" viewBox="0 0 24 24"><path d="M4 6H2v14a2 2 0 0 0 2 2h14v-2H4zm16-4H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-8 12.5v-9l6 4.5z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.4l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M12 5C7 5 2.7 8.1 1 12.5 2.7 16.9 7 20 12 20s9.3-3.1 11-7.5C21.3 8.1 17 5 12 5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm-1 7V3.5L18.5 9zM8 13h8v2H8zm0 4h8v2H8z"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><path d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h2v2h-2zm2 2h2v2h-2zm2-2h2v2h-2zm2 2h2v2h-2zm-6 2h2v2h-2zm4 0h2v2h-2zm-2 2h2v2h-2zm4 0h2v2h-2z"/></symbol>
+</svg>
+
+<div id="pair" class="wrap pair hidden">
+  <svg><use href="#i-qr"/></svg>
+  <h1 style="font-size:24px;margin-top:12px">Scan the QR code</h1>
+  <p class="muted">Open Reel on your TV, go to <b>Settings → Control from your phone</b> (or the phone button in Playlists), and scan the code with your phone's camera.</p>
+</div>
+
+<div id="app" class="wrap hidden">
+  <header>
+    <div class="logo"><svg viewBox="0 0 24 24" fill="#fff"><use href="#i-play"/></svg></div>
+    <div style="flex:1;min-width:0">
+      <h1>Reel</h1>
+      <div class="sub"><span id="dot" class="dot"></span><span id="device">Connecting…</span></div>
+    </div>
+  </header>
+
+  <!-- REMOTE -->
+  <section id="tab-remote">
+    <div class="card now" id="nowCard">
+      <div id="nowEmpty" class="empty">
+        <div class="muted">Nothing is playing.</div>
+        <button class="primary" style="margin-top:14px;padding:0 22px" onclick="go('channels')">Pick a channel</button>
+      </div>
+      <div id="nowFull" class="hidden">
+        <div><span id="nowBadge" class="badge">LIVE</span> <span id="nowWhere" class="small muted"></span></div>
+        <div class="title" id="nowTitle"></div>
+        <div class="small muted" id="nowMsg"></div>
+        <div class="seek" id="seekWrap">
+          <div class="slider" id="seek"><div class="track"></div><div class="fill"></div><div class="bead"></div><div class="bubble">0:00</div></div>
+          <div class="times"><span id="tNow">0:00</span><span id="tLen">0:00</span></div>
+        </div>
+        <div class="controls">
+          <button class="btn-round" aria-label="Previous channel" id="bPrev" onclick="ctl('prev')"><svg><use href="#i-prev"/></svg></button>
+          <button class="btn-round" aria-label="Back 10 seconds" id="bBack" onclick="ctl('seekBy',{ms:-10000})"><svg><use href="#i-back10"/></svg></button>
+          <button class="btn-round big" aria-label="Play or pause" id="bPlay" onclick="ctl('toggle')"><svg><use id="playIcon" href="#i-pause"/></svg></button>
+          <button class="btn-round" aria-label="Forward 10 seconds" id="bFwd" onclick="ctl('seekBy',{ms:10000})"><svg><use href="#i-fwd10"/></svg></button>
+          <button class="btn-round" aria-label="Next channel" id="bNext" onclick="ctl('next')"><svg><use href="#i-next"/></svg></button>
+        </div>
+        <div class="row2">
+          <button class="pill" onclick="ctl('stop')"><svg><use href="#i-stop"/></svg>Stop</button>
+        </div>
+      </div>
+    </div>
+    <div class="label">Sound on the TV</div>
+    <div class="row2" style="margin-top:0">
+      <button class="pill" aria-label="Volume down" onclick="ctl('volDown')"><svg><use href="#i-voldown"/></svg></button>
+      <button class="pill" aria-label="Mute" onclick="ctl('mute')"><svg><use id="muteIcon" href="#i-volup"/></svg><span id="volTxt"></span></button>
+      <button class="pill" aria-label="Volume up" onclick="ctl('volUp')"><svg><use href="#i-volup"/></svg></button>
+    </div>
+  </section>
+
+  <!-- CHANNELS -->
+  <section id="tab-channels" class="hidden">
+    <div id="noPl" class="card empty hidden">
+      <div class="muted">No playlists on the TV yet.</div>
+      <button class="primary" style="margin-top:14px;padding:0 22px" onclick="go('add')">Add a playlist</button>
+    </div>
+    <div id="plWrap">
+      <div class="label">Playlist</div>
+      <div class="chips" id="plChips"></div>
+      <div class="seg" id="kindSeg" style="margin-top:10px"></div>
+      <div id="browse">
+        <div class="label" id="groupLabel">Categories</div>
+        <div class="chips" id="groupChips"></div>
+        <div class="card search" style="margin-top:8px"><svg><use href="#i-search"/></svg><input id="q" type="search" placeholder="Search" autocomplete="off" enterkeyhint="search"></div>
+      </div>
+      <div id="showHead" class="hidden"><button class="back" onclick="closeShow()"><svg><use href="#i-chev"/></svg>All shows</button><div class="title" id="showName" style="font-weight:700;font-size:18px"></div></div>
+      <div class="list" id="list"></div>
+      <button class="pill more hidden" id="more" style="max-width:220px" onclick="loadMore()">Show more</button>
+      <div id="listMsg" class="muted small" style="text-align:center;margin-top:16px"></div>
+    </div>
+  </section>
+
+  <!-- ADD -->
+  <section id="tab-add" class="hidden">
+    <div class="label">Add a playlist to the TV</div>
+    <div class="seg" id="addSeg">
+      <button class="on" data-m="url">Link</button><button data-m="xtream">IPTV login</button><button data-m="file">File</button>
+    </div>
+    <div class="card form" style="margin-top:12px">
+      <div id="m-url">
+        <div class="field"><label for="url">Playlist link</label><div class="box"><input id="url" type="url" inputmode="url" placeholder="https://…/playlist.m3u" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="help">An M3U or M3U8 link. It's saved encrypted on the TV, because links often hold a login.</div></div>
+      </div>
+      <div id="m-xtream" class="hidden">
+        <div class="field"><label for="xs">Server</label><div class="box"><input id="xs" type="url" inputmode="url" placeholder="http://provider.example:8080" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+        <div class="field" style="margin-top:14px"><label for="xu">User name</label><div class="box"><input id="xu" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+        <div class="field" style="margin-top:14px"><label for="xp">Password</label><div class="box"><input id="xp" type="password" autocomplete="off"><button class="eye" type="button" aria-label="Show password" onclick="const p=$('xp');p.type=p.type==='password'?'text':'password'"><svg><use href="#i-eye"/></svg></button></div>
+          <div class="help">For Xtream-style IPTV services. Reel builds the playlist link and keeps it encrypted on the TV.</div></div>
+      </div>
+      <div id="m-file" class="hidden">
+        <label class="drop" for="file"><svg><use href="#i-file"/></svg><div style="font-weight:650;margin-top:6px" id="fileName">Choose an .m3u file</div><div class="small muted">From your phone's files or downloads</div></label>
+        <input id="file" type="file" accept=".m3u,.m3u8,.txt,audio/x-mpegurl,application/x-mpegurl,application/vnd.apple.mpegurl" class="hidden">
+      </div>
+      <div class="field"><label for="pname">Name (optional)</label><div class="box"><input id="pname" placeholder="Like “Home IPTV”" autocomplete="off"></div></div>
+      <div class="bar hidden" id="upBar"><i></i></div>
+      <div class="msg" id="addMsg"></div>
+      <button class="primary" id="addBtn" onclick="addPlaylist()">Add to TV</button>
+    </div>
+  </section>
+</div>
+
+<nav id="nav" class="hidden">
+  <button data-t="remote" class="on"><svg><use href="#i-remote"/></svg>Remote</button>
+  <button data-t="channels"><svg><use href="#i-list"/></svg>Channels</button>
+  <button data-t="add"><svg><use href="#i-add"/></svg>Add</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let key = '';
+// The QR code carries the pairing key after "#". Keep it, then take it out of the address bar.
+function readKey() {
+  const m = location.hash.match(/k=([A-Za-z0-9_-]{16,})/);
+  if (m) { key = m[1]; try { localStorage.setItem('reelKey', key); } catch (e) {} history.replaceState(null, '', location.pathname); return true; }
+  if (!key) { try { key = localStorage.getItem('reelKey') || ''; } catch (e) {} }
+  return false;
+}
+readKey();
+// scanning a new code while this page is already open only changes the "#" part, without reloading
+window.addEventListener('hashchange', () => { if (readKey()) { showApp(); refreshNow(); } });
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'X-Reel-Key': key, ...(opts.body && !(opts.body instanceof Blob) ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) }, cache: 'no-store' });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401) { showPair(); throw new Error(j.error || 'Not paired'); }
+  if (!r.ok || j.error) throw new Error(j.error || ('Error ' + r.status));
+  return j;
+}
+const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) });
+
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('show'), 2400); }
+function fmt(ms) { if (!(ms > 0)) return '0:00'; let s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); s %= 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function icon(id) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#' + id); s.appendChild(u); return s; }
+function safeImg(u) { return /^https?:\/\//i.test(u || '') ? u : ''; }
+
+function showPair() { $('pair').classList.remove('hidden'); $('app').classList.add('hidden'); $('nav').classList.add('hidden'); }
+function showApp() { $('pair').classList.add('hidden'); $('app').classList.remove('hidden'); $('nav').classList.remove('hidden'); }
+
+/* tabs */
+let tab = 'remote';
+function go(t) {
+  tab = t;
+  for (const n of ['remote', 'channels', 'add']) $('tab-' + n).classList.toggle('hidden', n !== t);
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  if (t === 'channels') loadPlaylists();
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.t));
+
+/* state */
+let state = null, dragging = false;
+async function poll() {
+  poll.started = true;
+  try {
+    state = await api('/api/state');
+    showApp();
+    $('dot').classList.remove('off');
+    $('device').textContent = 'Connected to ' + state.device;
+    renderNow();
+    const v = state.volume; $('volTxt').textContent = v ? (v.muted ? 'Muted' : Math.round(v.level / Math.max(1, v.max) * 100) + '%') : '';
+    $('muteIcon').setAttribute('href', v && v.muted ? '#i-mute' : '#i-volup');
+  } catch (e) {
+    if (key) { $('dot').classList.add('off'); $('device').textContent = 'Can’t reach the TV. Is Reel open and on the same Wi-Fi?'; }
+  }
+  setTimeout(poll, tab === 'remote' ? 1000 : 3000);
+}
+function renderNow() {
+  const n = state && state.now;
+  $('nowEmpty').classList.toggle('hidden', !!n); $('nowFull').classList.toggle('hidden', !n);
+  if (!n) return;
+  $('nowTitle').textContent = n.title;
+  $('nowBadge').textContent = n.live ? 'LIVE' : (n.where === 'preview' ? 'PREVIEW' : 'PLAYING');
+  $('nowBadge').className = 'badge' + (n.live ? '' : ' soft');
+  $('nowWhere').textContent = n.count > 1 ? (n.index + 1) + ' of ' + n.count : '';
+  $('nowMsg').textContent = n.error || '';
+  $('playIcon').setAttribute('href', n.playing ? '#i-pause' : '#i-play');
+  const seekable = !!n.seekable;
+  $('seekWrap').classList.toggle('hidden', !seekable);
+  $('bBack').style.visibility = $('bFwd').style.visibility = seekable ? 'visible' : 'hidden';
+  const zap = n.where === 'player' && n.count > 1;
+  $('bPrev').style.visibility = $('bNext').style.visibility = zap ? 'visible' : 'hidden';
+  if (seekable && !dragging) setSeek(n.time, n.length);
+  $('tLen').textContent = fmt(n.length);
+}
+function setSeek(t, len) {
+  const f = len > 0 ? Math.min(1, Math.max(0, t / len)) : 0, s = $('seek');
+  s.querySelector('.fill').style.width = (f * 100) + '%'; s.querySelector('.bead').style.left = (f * 100) + '%';
+  const b = s.querySelector('.bubble'); b.style.left = (f * 100) + '%'; b.textContent = fmt(t);
+  $('tNow').textContent = fmt(t);
+}
+{
+  const s = $('seek'); let target = 0;
+  const at = e => { const r = s.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+  s.addEventListener('pointerdown', e => { if (!state || !state.now) return; dragging = true; s.classList.add('drag'); s.setPointerCapture(e.pointerId); target = at(e) * state.now.length; setSeek(target, state.now.length); });
+  s.addEventListener('pointermove', e => { if (!dragging) return; target = at(e) * state.now.length; setSeek(target, state.now.length); });
+  const end = () => { if (!dragging) return; dragging = false; s.classList.remove('drag'); ctl('seekTo', { ms: Math.round(target) }); };
+  s.addEventListener('pointerup', end); s.addEventListener('pointercancel', end);
+}
+async function ctl(action, extra) {
+  try { await post('/api/control', { action, ...(extra || {}) }); setTimeout(() => api('/api/state').then(s => { state = s; renderNow(); }).catch(() => {}), 250); }
+  catch (e) { toast(e.message); }
+}
+
+/* channels */
+let pls = [], pl = null, kind = 0, group = -1, q = '', offset = 0, total = 0, show = null, kinds = [];
+async function loadPlaylists() {
+  try {
+    const j = await api('/api/playlists'); pls = j.playlists;
+    kinds = (state && state.kinds) || [{ id: 0, name: 'Live TV' }, { id: 1, name: 'Movies' }, { id: 2, name: 'Series' }];
+    $('noPl').classList.toggle('hidden', pls.length > 0); $('plWrap').classList.toggle('hidden', pls.length === 0);
+    if (!pls.length) return;
+    if (!pl || !pls.find(p => p.id === pl)) { pl = localStorage.getItem('reelPl'); if (!pls.find(p => p.id === pl)) pl = pls[0].id; }
+    renderPlChips(); renderKinds(); await loadGroups();
+  } catch (e) { $('listMsg').textContent = e.message; }
+}
+function renderPlChips() {
+  const c = $('plChips'); c.replaceChildren();
+  for (const p of pls) {
+    const b = el('button', 'chip' + (p.id === pl ? ' on' : ''), p.name);
+    if (p.count) b.appendChild(el('span', 'n', p.count.toLocaleString()));
+    b.onclick = () => { pl = p.id; try { localStorage.setItem('reelPl', pl); } catch (e) {} group = -1; show = null; renderPlChips(); renderKinds(); loadGroups(); };
+    c.appendChild(b);
+  }
+}
+function countFor(k) { const p = pls.find(x => x.id === pl), s = p && p.stats; if (!s) return null; return [s.live, s.movies, s.shows, s.adult][k]; }
+function renderKinds() {
+  const c = $('kindSeg'); c.replaceChildren();
+  const avail = kinds.filter(k => { const n = countFor(k.id); return n == null || n > 0; });
+  if (!avail.find(k => k.id === kind) && avail.length) kind = avail[0].id;
+  for (const k of avail) { const b = el('button', k.id === kind ? 'on' : '', k.name); b.onclick = () => { kind = k.id; group = -1; show = null; renderKinds(); loadGroups(); }; c.appendChild(b); }
+}
+async function loadGroups() {
+  $('list').replaceChildren(); $('listMsg').replaceChildren(el('span', 'spin')); $('more').classList.add('hidden');
+  closeShowUi();
+  try {
+    const j = await api(`/api/groups?playlist=${encodeURIComponent(pl)}&kind=${kind}`);
+    const c = $('groupChips'); c.replaceChildren();
+    const all = el('button', 'chip' + (group < 0 ? ' on' : ''), 'All'); all.onclick = () => { group = -1; loadGroups(); }; c.appendChild(all);
+    for (const g of j.groups) {
+      const b = el('button', 'chip' + (g.id === group ? ' on' : ''), g.name); b.appendChild(el('span', 'n', g.count.toLocaleString()));
+      b.onclick = () => { group = g.id; loadGroups(); }; c.appendChild(b);
+    }
+    c.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    await loadList(true);
+  } catch (e) { $('listMsg').textContent = e.message; }
+}
+let qTimer;
+$('q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(() => { q = $('q').value; loadList(true); }, 300); });
+async function loadList(reset) {
+  if (reset) { offset = 0; $('list').replaceChildren(); }
+  $('listMsg').replaceChildren(el('span', 'spin'));
+  try {
+    if (kind === 2) { // series: shows first
+      const j = await api(`/api/shows?playlist=${encodeURIComponent(pl)}&group=${group}&q=${encodeURIComponent(q)}`);
+      $('list').replaceChildren();
+      for (const s of j.shows.slice(0, 300)) $('list').appendChild(row(s.name, s.seasons + (s.seasons === 1 ? ' season · ' : ' seasons · ') + s.episodes + ' episodes', s.logo, 'i-series', () => openShow(s), true));
+      $('listMsg').textContent = j.shows.length ? (j.shows.length > 300 ? 'Showing 300 of ' + j.shows.length + '. Search to narrow it down.' : '') : 'No shows here.';
+      return;
+    }
+    const j = await api(`/api/items?playlist=${encodeURIComponent(pl)}&kind=${kind}&group=${group}&q=${encodeURIComponent(q)}&offset=${offset}&limit=60`);
+    total = j.total;
+    for (const it of j.items) $('list').appendChild(itemRow(it, { pos: it.pos }));
+    offset += j.items.length;
+    $('more').classList.toggle('hidden', offset >= total);
+    $('listMsg').textContent = total ? (offset < total ? offset.toLocaleString() + ' of ' + total.toLocaleString() : '') : 'Nothing here.';
+  } catch (e) { $('listMsg').textContent = e.message; }
+}
+function loadMore() { loadList(false); }
+function row(title, sub, logo, ic, onClick, chevron) {
+  const b = el('button', 'card item');
+  const th = el('div', 'thumb'); th.appendChild(icon(ic));
+  const src = safeImg(logo);
+  if (src) { const im = new Image(); im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.onload = () => th.replaceChildren(im); im.src = src; }
+  const g = el('div', 'grow'); g.appendChild(el('div', 't', title)); if (sub) g.appendChild(el('div', 's', sub));
+  const goEl = el('div', 'go'); goEl.appendChild(icon(chevron ? 'i-chev' : 'i-play')); if (chevron) goEl.style.transform = 'rotate(180deg)';
+  b.append(th, g, goEl); b.onclick = onClick; return b;
+}
+function itemRow(it, where) {
+  const sub = [it.now ? 'Now: ' + it.now : '', it.season ? `S${it.season} E${it.episode}` : '', it.quality || '', it.year || ''].filter(Boolean).join(' · ') || it.group || '';
+  const ic = kind === 0 ? 'i-tv' : kind === 2 ? 'i-series' : 'i-movie';
+  return row(it.title, sub, it.logo, ic, () => playItem(it, where));
+}
+async function playItem(it, where) {
+  try {
+    const body = { playlist: pl, kind, group, i: it.i, pos: where.pos };
+    if (where.show != null) body.show = where.show; else body.q = q;
+    const j = await post('/api/play', body);
+    toast('Playing on the TV: ' + j.title);
+  } catch (e) { toast(e.message); }
+}
+async function openShow(s) {
+  show = s; $('browse').classList.add('hidden'); $('showHead').classList.remove('hidden'); $('showName').textContent = s.name;
+  $('list').replaceChildren(); $('more').classList.add('hidden'); $('listMsg').replaceChildren(el('span', 'spin'));
+  try {
+    const j = await api(`/api/episodes?playlist=${encodeURIComponent(pl)}&group=${group}&show=${s.id}`);
+    for (const it of j.items) $('list').appendChild(itemRow(it, { pos: it.pos, show: s.id }));
+    $('listMsg').textContent = '';
+    window.scrollTo({ top: 0 });
+  } catch (e) { $('listMsg').textContent = e.message; }
+}
+function closeShowUi() { $('browse').classList.remove('hidden'); $('showHead').classList.add('hidden'); }
+function closeShow() { show = null; closeShowUi(); loadList(true); }
+
+/* add */
+let mode = 'url';
+document.querySelectorAll('#addSeg button').forEach(b => b.onclick = () => {
+  mode = b.dataset.m;
+  document.querySelectorAll('#addSeg button').forEach(x => x.classList.toggle('on', x === b));
+  for (const m of ['url', 'xtream', 'file']) $('m-' + m).classList.toggle('hidden', m !== mode);
+  $('addMsg').textContent = '';
+});
+$('file').addEventListener('change', () => { const f = $('file').files[0]; $('fileName').textContent = f ? f.name : 'Choose an .m3u file'; if (f && !$('pname').value) $('pname').value = f.name.replace(/\.[^.]+$/, ''); });
+function addMsg(t, cls) { const m = $('addMsg'); m.className = 'msg' + (cls ? ' ' + cls : ''); m.textContent = t; }
+async function addPlaylist() {
+  const btn = $('addBtn'), name = $('pname').value.trim();
+  btn.disabled = true;
+  try {
+    let j;
+    if (mode === 'url') {
+      const url = $('url').value.trim(); if (!url) throw new Error('Paste the playlist link first.');
+      addMsg('The TV is downloading the playlist. Big lists can take a minute…');
+      j = await post('/api/playlists/url', { url, name });
+    } else if (mode === 'xtream') {
+      addMsg('The TV is signing in and downloading the playlist…');
+      j = await post('/api/playlists/xtream', { server: $('xs').value.trim(), user: $('xu').value.trim(), pass: $('xp').value, name });
+    } else {
+      const f = $('file').files[0]; if (!f) throw new Error('Choose a file first.');
+      j = await upload(f, name || f.name);
+    }
+    addMsg('Added “' + j.name + '” with ' + (j.count || 0).toLocaleString() + ' items.', 'good');
+    $('url').value = ''; $('xp').value = ''; $('pname').value = '';
+    pl = j.playlist; try { localStorage.setItem('reelPl', pl); } catch (e) {}
+    setTimeout(() => go('channels'), 900);
+  } catch (e) { addMsg(e.message, 'bad'); }
+  finally { btn.disabled = false; $('upBar').classList.add('hidden'); }
+}
+function upload(f, name) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/playlists/file?name=' + encodeURIComponent(name));
+    x.setRequestHeader('X-Reel-Key', key);
+    x.setRequestHeader('Content-Type', 'application/octet-stream');
+    $('upBar').classList.remove('hidden'); addMsg('Sending the file to the TV…');
+    x.upload.onprogress = e => { if (e.lengthComputable) $('upBar').firstElementChild.style.width = (e.loaded / e.total * 100) + '%'; if (e.loaded === e.total) addMsg('The TV is reading the playlist…'); };
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {} if (x.status === 401) { showPair(); reject(new Error('Not paired')); } else if (x.status !== 200 || j.error) reject(new Error(j.error || 'Upload failed')); else resolve(j); };
+    x.onerror = () => reject(new Error('The upload stopped. Check the Wi-Fi and try again.'));
+    x.send(f);
+  });
+}
+
+function refreshNow() { api('/api/state').then(st => { state = st; showApp(); renderNow(); }).catch(() => {}); }
+if (!key) showPair(); else poll();
+// a page opened before pairing starts polling once a key arrives
+window.addEventListener('hashchange', () => { if (key && !poll.started) poll(); });
+</script>
+</body>
+</html>
