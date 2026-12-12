@@ -2,7 +2,7 @@
 
 Reel is a modern video player for Android. It uses libVLC, so it plays almost any codec or container: 4K HDR, AV1, HEVC 10-bit, TrueHD/DTS tracks, and the subtitle formats you'd expect. It can stream straight from your NAS or PC over SMB, NFS, WebDAV or DLNA, and it opens M3U playlists (IPTV lists too) with groups, logos, search and a TV guide.
 
-Since 1.6.0 it also runs on **Android TV, Google TV and Fire TV**, and the remote does everything. Since 1.7.0 you can also use your **phone as a remote**: scan a QR code on the TV to add playlists and pick channels from your phone's browser. Since 1.7.4 the TV version is IPTV only, with three live TV layouts and logo Favourites. Since 1.7.5 the selected item is a clear spotlight, Favourites has its own TV guide, and the app updates itself from this GitHub page. Since 1.7.6 it can check whether your IPTV account and channels work, and keeps a log that marks failures.
+Since 1.6.0 it also runs on **Android TV, Google TV and Fire TV**, and the remote does everything. Since 1.7.0 you can also use your **phone as a remote**: scan a QR code on the TV to add playlists and pick channels from your phone's browser. Since 1.7.4 the TV version is IPTV only, with three live TV layouts and logo Favourites. Since 1.7.5 the selected item is a clear spotlight, Favourites has its own TV guide, and the app updates itself from this GitHub page. Since 1.7.6 it can check whether your IPTV account and channels work, and keeps a log that marks failures. Since 1.7.7 it shows which video and audio formats your device supports, and says plainly why a channel won't play.
 
 Reel comes with no channels or content. It plays your own files, shares and playlists.
 
@@ -69,9 +69,11 @@ On Android TV and Fire TV the app shows just three tabs: **Favourites**, **Playl
   <img src="docs/screenshots/tv-settings.png" width="49%" alt="TV Settings with the Layout row selected">
 </p>
 
-### Check validity and logs
+### Check validity, codecs and logs
 
 - **Settings → Problems → Check playlists** (or **Check validity** in a playlist's menu) asks each playlist's IPTV server about the account: active or expired, the expiry date, connections in use and allowed, and whether it's a trial. It also checks that the link answers, tests a few channels, and counts how many channels have TV guide information. Green means fine, amber works with a warning, red is a failure.
+- **Settings → Problems → Codecs on this device** lists every common video format with what the device can do: green = decoded by the video chip (with 4K and 10-bit/HDR where supported), amber = only Reel's own software decoders (fine for HD, may stutter in 4K on TV boxes), red = not supported. It also shows the HDR formats the screen accepts and whether your soundbar or receiver takes Dolby Digital, Atmos, TrueHD and DTS untouched over HDMI.
+- **When something won't play**, Reel asks the server why and says so in plain words: refused by the server (401/403: subscription ended, login refused, or another device using the only connection), channel not found (404), too many connections, a server problem, or no answer. If the video arrives but the device can't decode it, the message names the format and points to the codecs list.
 - **Settings → Problems → Logs** shows what Reel did, newest first: playlists added and updated, TV guide downloads, channels opened, reconnects, updates and crashes. Failures are marked red and warnings amber, with a count at the top. The log stays on the device; links show only the server, and logins are never written.
 
 ### Updates

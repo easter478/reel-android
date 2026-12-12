@@ -26,8 +26,8 @@ android {
         applicationId = "com.reel.player"
         minSdk = 28
         targetSdk = 37
-        versionCode = 21
-        versionName = "1.7.6"
+        versionCode = 22
+        versionName = "1.7.7"
     }
 
     signingConfigs {

@@ -30,6 +30,7 @@ fun SettingsScreen() {
     var showNotes by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var logs by remember { mutableStateOf(false) }
+    var codecs by remember { mutableStateOf(false) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val up = Updater.state
@@ -129,6 +130,8 @@ fun SettingsScreen() {
                 RowItem(Icons.Rounded.FactCheck, "Check playlists", "Account status, expiry date, working channels and TV guide for each playlist") { checking = true }
                 GroupDivider()
             }
+            RowItem(Icons.Rounded.Memory, "Codecs on this device", "Which video and audio formats this ${if (tv) "TV" else "device"} plays in hardware, in software, or not at all") { codecs = true }
+            GroupDivider()
             val errs = AppLog.entries.count { it.level == AppLog.Level.Error }
             val warns = AppLog.entries.count { it.level == AppLog.Level.Warn }
             RowItem(Icons.Rounded.ReceiptLong, "Logs", when {
@@ -179,6 +182,7 @@ fun SettingsScreen() {
     if (phone) com.reel.player.remote.PhoneRemoteDialog { phone = false }
     if (checking) ValidityDialog(Playlists.list.toList(), onLogs = { checking = false; logs = true }) { checking = false }
     if (logs) LogsDialog { logs = false }
+    if (codecs) CodecsDialog { codecs = false }
     val avail = (up as? Updater.State.Available)?.r
     if (showNotes && avail != null) AlertDialog(
         onDismissRequest = { showNotes = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.xl),

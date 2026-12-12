@@ -206,3 +206,83 @@ private fun when_(time: Long): String {
     return if (today) DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date(time))
     else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(time))
 }
+
+/**
+ * Settings › Codecs on this device: which video formats the TV's video chip decodes (smooth, needed for 4K), which only
+ * Reel's software decoders can play (fine for HD, often too slow for 4K on TV boxes), HDR the screen accepts, and audio
+ * formats with soundbar passthrough.
+ */
+@Composable
+fun CodecsDialog(onClose: () -> Unit) {
+    val t = LocalTokens.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val video = remember { com.reel.player.data.Codecs.video() }
+    val hdr = remember { com.reel.player.data.Codecs.hdr(ctx) }
+    val audio = remember { com.reel.player.data.Codecs.audio(ctx) }
+    val first = remember { FocusRequester() }
+    Sheet(onClose) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T("Codecs on this device", Type.title)
+                T("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}", Type.small, t.muted, maxLines = 1)
+            }
+            Box(Modifier.focusRequester(first)) { DialogButton(onClose) { T("Close", Type.bodyStrong, LocalTokens.current.muted) } }
+        }
+        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        Spacer(Modifier.height(Space.s))
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+            Legend(t.good, "Plays smoothly")
+            Legend(t.warn, "Software only: fine for HD, may stutter in 4K")
+            Legend(t.bad, "Not supported")
+        }
+        Spacer(Modifier.height(Space.m))
+        LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            item { SectionLabel("Video") }
+            items(video, key = { "v" + it.mime }) { v ->
+                val level = v.level
+                CodecRow(v.name, level, when {
+                    v.hw -> listOfNotNull("Hardware", if (v.hw4k) "4K" else v.hwMax?.let { "up to $it" }, if (v.hw10bit) "10-bit / HDR" else null).joinToString(" · ") +
+                        (if (v.software) " · software too" else "")
+                    v.software -> "Software only (Reel's own decoder)"
+                    else -> "Not supported"
+                } + (v.note?.let { "\n$it" } ?: ""))
+            }
+            item { SectionLabel("HDR and screen", Modifier.padding(top = Space.m)) }
+            items(hdr, key = { "h" + it.name }) { r -> CodecRow(r.name, r.level, r.detail) }
+            item { SectionLabel("Audio", Modifier.padding(top = Space.m)) }
+            items(audio, key = { "a" + it.name }) { r ->
+                CodecRow(r.name, com.reel.player.data.Codecs.Level.Hardware, r.detail)
+            }
+            item {
+                T("Reel plays almost every format with its own software decoders (FFmpeg and dav1d), so \"software only\" still plays — " +
+                    "it just needs a fast enough processor. 4K HEVC or AV1 without hardware support usually stutters on TV boxes.",
+                    Type.small, t.muted, Modifier.padding(top = Space.m, bottom = Space.s))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Legend(c: Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(Space.xs)); T(text, Type.caption, LocalTokens.current.muted, maxLines = 1)
+    }
+}
+
+@Composable
+private fun CodecRow(name: String, level: com.reel.player.data.Codecs.Level, detail: String) {
+    val src = remember { MutableInteractionSource() }
+    val base = LocalTokens.current
+    val c = when (level) { com.reel.player.data.Codecs.Level.Hardware -> base.good; com.reel.player.data.Codecs.Level.Software -> base.warn; else -> base.bad }
+    Spot(src) {
+        val t = LocalTokens.current
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(Radius.sm))
+            .clickable(interactionSource = src, indication = spot(radius = Radius.sm)) {}
+            .padding(horizontal = Space.m, vertical = Space.s)) {
+            Box(Modifier.padding(top = 6.dp).size(10.dp).clip(CircleShape).background(c))
+            Spacer(Modifier.width(Space.m))
+            T(name, Type.bodyStrong, modifier = Modifier.width(220.dp), maxLines = 1)
+            T(detail, Type.small, t.muted, Modifier.weight(1f))
+        }
+    }
+}

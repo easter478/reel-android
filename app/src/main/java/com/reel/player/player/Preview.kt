@@ -188,8 +188,22 @@ object Preview {
             MediaPlayer.Event.Buffering -> buffering = e.buffering < 100f
             MediaPlayer.Event.Vout -> hasVideo = e.voutCount > 0
             // a stream that ends before it ever showed anything never really started
-            MediaPlayer.Event.EndReached -> { playing = false; buffering = false; if (loading) error = OFFLINE; loading = false }
-            MediaPlayer.Event.EncounteredError -> { playing = false; buffering = false; loading = false; error = OFFLINE }
+            MediaPlayer.Event.EndReached -> { playing = false; buffering = false; if (loading) { error = OFFLINE; explain() }; loading = false }
+            MediaPlayer.Event.EncounteredError -> { playing = false; buffering = false; loading = false; error = OFFLINE; explain() }
         }
+    }
+
+    /** Ask the server why the stream didn't start ("Refused by the server (401)") and show that instead. */
+    private fun explain() {
+        val it = item ?: return
+        Thread {
+            val r = com.reel.player.data.Validity.refusal(it.uri) ?: return@Thread
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (item == it && error != null) {
+                    error = r.first
+                    com.reel.player.data.AppLog.e("Preview", "\"${it.title}\": ${r.second}")
+                }
+            }
+        }.start()
     }
 }

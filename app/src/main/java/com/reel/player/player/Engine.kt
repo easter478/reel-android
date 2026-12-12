@@ -73,7 +73,14 @@ object Engine {
 
     private val callbacks = object : Dialog.Callbacks {
         // The preview box shows its own short message, so VLC's pop-up stays for the full player.
-        override fun onDisplay(d: Dialog.ErrorMessage) { if (!Preview.active) prompt = VlcPrompt.Error(d.title ?: "Couldn't open", d.text ?: "") }
+        override fun onDisplay(d: Dialog.ErrorMessage) {
+            val title = d.title ?: ""; val text = d.text ?: ""
+            com.reel.player.data.AppLog.w("libVLC", "$title: $text") // links are cut to the server by AppLog
+            // "Your input can't be opened": the player shows its own message saying why (server refusal, codec...).
+            // VLC's text would also print the whole link, logins included, on screen.
+            if (Preview.active || title.contains("input", true) || text.contains("MRL", true)) return
+            prompt = VlcPrompt.Error(title.ifEmpty { "Couldn't open" }, com.reel.player.data.AppLog.clean(text))
+        }
         override fun onDisplay(d: Dialog.LoginDialog) {
             // A saved login for the host we're browsing answers silently.
             val ctx = loginContext

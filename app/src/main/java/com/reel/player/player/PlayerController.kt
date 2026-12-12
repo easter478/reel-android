@@ -298,7 +298,7 @@ object PlayerController {
                 if (item?.live == true) {
                     softwareRetry = false
                     if (liveRetries < 2) { liveRetries++; AppLog.w("Playback", "\"${item.title}\" stopped sending; reconnecting ($liveRetries of 2)"); load(index) }
-                    else { playing = false; error = "This channel stopped sending. It may be offline right now."; AppLog.e("Playback", "\"${item.title}\" stopped sending and didn't come back after 2 reconnects (${AppLog.link(item.uri)})") }
+                    else { playing = false; error = "This channel stopped sending. It may be offline right now."; AppLog.e("Playback", "\"${item.title}\" stopped sending and didn't come back after 2 reconnects (${AppLog.link(item.uri)})"); explain(item) }
                     return
                 }
                 time = length; saveProgress(finished = true); softwareRetry = false
@@ -313,7 +313,8 @@ object PlayerController {
                 val item = current
                 if (!softwareRetry && Prefs.decoder != Decoder.Software) { softwareRetry = true; AppLog.w("Playback", "\"${item?.title}\" failed to start; trying again with the software decoder"); load(index) }
                 else { softwareRetry = false; playing = false; error = "Reel couldn't play this. The file may be damaged, or the share stopped answering."
-                    AppLog.e("Playback", "Couldn't play \"${item?.title}\" (${AppLog.link(item?.uri)}): the stream didn't answer or isn't a format Reel can read") }
+                    AppLog.e("Playback", "Couldn't play \"${item?.title}\" (${AppLog.link(item?.uri)}): the stream didn't answer or isn't a format Reel can read")
+                    item?.let { explain(it) } }
             }
         }
     }
@@ -335,6 +336,39 @@ object PlayerController {
         if (p.videoTracksCount > 0) hasVideo = true
         refreshVideoSize()
         badge = info()?.let { si -> listOfNotNull(si.video.firstOrNull()?.substringBefore(" ·· "), si.audio.firstOrNull()?.substringBefore(" ·· ")).joinToString("  ·  ") } ?: ""
+    }
+
+    /** The video stream's format, once libVLC has seen it: codec name, size, 10-bit. */
+    private fun videoFormat(): Triple<String, Pair<Int, Int>, Boolean>? = runCatching {
+        val m = mp?.media ?: return null
+        for (i in 0 until m.trackCount) {
+            val t = m.getTrack(i)
+            if (t is IMedia.VideoTrack) {
+                val name = codecName(t)
+                val tenBit = when (name) { "HEVC" -> t.profile == 2; "H.264" -> t.profile == 110; "VP9" -> t.profile == 2; "AV1" -> false; else -> false }
+                return Triple(name, t.width to t.height, tenBit)
+            }
+        }
+        null
+    }.getOrNull()
+
+    /**
+     * After a failure, find out why and say it plainly: the server refusing the stream (401 = account or connections),
+     * a missing channel, no answer, or a video format this TV can't decode.
+     */
+    private fun explain(item: PlayItem) {
+        val fmt = videoFormat()
+        Thread {
+            val refused = com.reel.player.data.Validity.refusal(item.uri)
+            val msg = refused?.second ?: fmt?.let { (codec, size, tenBit) ->
+                com.reel.player.data.Codecs.verdict(codec, size.first, size.second, tenBit)?.takeIf { it.first != com.reel.player.data.Codecs.Level.Hardware }?.second
+                    ?.let { "Reel couldn't play this video. $it Settings › Problems › Codecs on this device lists what this TV supports." }
+            }
+            if (msg != null) main.post {
+                AppLog.e("Playback", "\"${item.title}\": $msg")
+                if (current == item && !playing) error = msg
+            }
+        }.start()
     }
 
     private fun fourcc(v: Int): String = String(charArrayOf((v and 0xff).toChar(), (v shr 8 and 0xff).toChar(), (v shr 16 and 0xff).toChar(), (v shr 24 and 0xff).toChar()))

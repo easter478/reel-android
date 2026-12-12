@@ -128,6 +128,31 @@ object Validity {
         }.getOrElse { if (it is java.net.SocketTimeoutException) "no answer in time" else (it.message ?: it.javaClass.simpleName) }
     }
 
+    /**
+     * Why an http(s) stream didn't open, asked straight from its server: (short line for the mini player, full sentence
+     * for the player). Null when the server answers normally (then the cause is the video itself) or for other links.
+     */
+    fun refusal(url: String): Pair<String, String>? {
+        if (!url.startsWith("http", true)) return null
+        return runCatching {
+            http.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { r ->
+                val c = r.code
+                when {
+                    r.isSuccessful -> null
+                    c == 401 || c == 403 -> "Refused by the server ($c)" to "The IPTV server refused this channel (HTTP $c). Usually the subscription has ended, " +
+                        "the login was refused, or another device is using the account's only connection. Settings › Problems › Check playlists shows which."
+                    c == 404 || c == 410 -> "Channel not found ($c)" to "The server says this channel doesn't exist any more (HTTP $c). Update the playlist from its link."
+                    c == 429 || c == 458 || c == 509 -> "Too many connections ($c)" to "The IPTV server says too many devices are watching on this account (HTTP $c). Stop it on the other device and try again."
+                    c in 500..599 -> "Server problem ($c)" to "The IPTV server has a problem right now (HTTP $c). Try again later."
+                    else -> "Server answered $c" to "The server answered HTTP $c instead of the video."
+                }
+            }
+        }.getOrElse {
+            val why = if (it is java.net.SocketTimeoutException) "it didn't answer in time" else (it.message ?: it.javaClass.simpleName)
+            "No answer from the server" to "Reel couldn't reach the server for this channel: $why. The channel, the server or the internet connection may be down."
+        }
+    }
+
     private fun hint(code: Int) = when (code) {
         401, 403 -> " (login refused, account ended, or too many connections)"
         404 -> " (not found)"

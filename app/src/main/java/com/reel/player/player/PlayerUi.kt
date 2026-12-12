@@ -613,7 +613,7 @@ private fun ErrorOverlay(msg: String, onClose: () -> Unit) {
             Spacer(Modifier.height(Space.l))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                 ToolChip(Icons.Rounded.Refresh, "Try again") { PlayerController.error = null; PlayerController.load(PlayerController.index) }
-                if (PlayerController.index < PlayerController.items.lastIndex) ToolChip(Icons.Rounded.SkipNext, "Next file") { PlayerController.next() }
+                if (PlayerController.index < PlayerController.items.lastIndex) ToolChip(Icons.Rounded.SkipNext, if (PlayerController.current?.live == true) "Next channel" else "Next file") { PlayerController.next() }
                 ToolChip(Icons.Rounded.Close, "Close") { onClose() }
             }
         }
