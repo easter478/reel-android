@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Settings › About › Check for updates: installs the newer APK from the GitHub releases (user confirms) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Android TV / Fire TV: no touch screen needed, shows on the TV home screen -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

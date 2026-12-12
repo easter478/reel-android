@@ -17,6 +17,7 @@ import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -55,13 +56,31 @@ object Tv {
  * The indication used on TVs for every clickable: the selected item gets a light wash and a ring in the accent
  * colour, and grows a touch. The ring is drawn inside the item's own clip, so it follows round buttons and cards.
  */
+/**
+ * The default selection look on a TV for anything not drawn as a [Spot]: a soft rounded light fill (no square fill,
+ * no growing, so nothing gets cut off at the edges).
+ */
 class FocusGlow(private val ring: Color) : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = FocusGlowNode(interactionSource, ring)
+    override fun create(interactionSource: InteractionSource): DelegatableNode = GlowNode(interactionSource, ring.copy(.16f), null, 0.dp, solid = false)
     override fun equals(other: Any?) = other is FocusGlow && other.ring == ring
     override fun hashCode() = ring.hashCode()
 }
 
-private class FocusGlowNode(private val source: InteractionSource, private val ring: Color) : Modifier.Node(), DrawModifierNode {
+/**
+ * Spotlight selection (TV): the selected item gets a solid white rounded fill. Pair it with [Spot] so the item's text
+ * and icons turn dark while it is selected. [radius] null = round for small square items, a pill for short ones,
+ * 16 dp corners otherwise; [inset] keeps the fill off the edges of rows sitting inside a group.
+ */
+class SpotGlow(private val radius: androidx.compose.ui.unit.Dp? = null, private val inset: androidx.compose.ui.unit.Dp = 0.dp) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = GlowNode(interactionSource, SpotFill, radius, inset, solid = true)
+    override fun equals(other: Any?) = other is SpotGlow && other.radius == radius && other.inset == inset
+    override fun hashCode() = 31 * radius.hashCode() + inset.hashCode()
+}
+
+val SpotFill = Color(0xFFF5F5F7)
+
+private class GlowNode(private val source: InteractionSource, private val fill: Color, private val radius: androidx.compose.ui.unit.Dp?,
+                       private val inset: androidx.compose.ui.unit.Dp, private val solid: Boolean) : Modifier.Node(), DrawModifierNode {
     private var focused = false
     private var pressed = false
 
@@ -82,17 +101,52 @@ private class FocusGlowNode(private val source: InteractionSource, private val r
     }
 
     override fun ContentDrawScope.draw() {
-        if (!focused) { drawContent(); if (pressed) drawRect(Color.White.copy(.12f)); return }
-        scale(if (pressed) 1.0f else 1.04f) { this@draw.drawContent() }
-        drawRect(Color.White.copy(if (pressed) .22f else .12f))
-        val w = 3.dp.toPx()
-        // round things get a round ring, cards a rounded-rectangle ring; the item's clip trims the rest
-        val small = size.minDimension < 96.dp.toPx() && size.width / size.height in .8f..1.25f
-        val r = if (small) size.minDimension / 2 else 14.dp.toPx()
-        drawRoundRect(ring, topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w),
-            cornerRadius = CornerRadius(r, r), style = Stroke(w))
+        if (!focused && !pressed) { drawContent(); return }
+        val i = inset.toPx()
+        val w = size.width - 2 * i; val h = size.height - 2 * i
+        val r = radius?.toPx() ?: when {
+            size.minDimension < 96.dp.toPx() && size.width / size.height in .8f..1.25f -> minOf(w, h) / 2
+            h <= 60.dp.toPx() -> h / 2
+            else -> 16.dp.toPx()
+        }
+        val c = when {
+            focused && solid -> if (pressed) Color(0xFFDADADF) else fill
+            focused -> if (pressed) fill.copy(.28f) else fill
+            else -> Color.White.copy(.12f)
+        }
+        // the fill goes under the item's content, so its (now dark) text and icons sit on it
+        drawRoundRect(c, topLeft = Offset(i, i), size = Size(w, h), cornerRadius = CornerRadius(r, r))
+        drawContent()
     }
 }
+
+/** Dark-on-white colours for the content of a selected [Spot] item. */
+fun spotTokens(base: Tokens): Tokens {
+    val ink = Color(0xFF0E0E12)
+    return base.copy(dark = false, text = ink, muted = ink.copy(.68f), faint = ink.copy(.42f), onAccent = ink, accentText = Color(0xFFBE123C),
+        accentSoft = Color(0xFFE11D48).copy(.14f), glassTint = ink.copy(.04f), chromeTint = ink.copy(.04f), row = ink.copy(.07f),
+        segmentOn = ink.copy(.10f), hairline = ink.copy(.10f), textShadow = Color.Transparent)
+}
+
+/**
+ * TV spotlight: while [source] (the item's clickable) is selected, everything inside reads dark-on-white colours from
+ * [LocalTokens]. Use with `indication = spot()` on that clickable. Off a TV it changes nothing.
+ */
+@androidx.compose.runtime.Composable
+fun Spot(source: InteractionSource, content: @androidx.compose.runtime.Composable () -> Unit) {
+    val base = LocalTokens.current
+    val focused = if (Tv.on) source.collectIsFocusedAsState().value else false
+    val t = if (focused) androidx.compose.runtime.remember(base) { spotTokens(base) } else base
+    androidx.compose.runtime.CompositionLocalProvider(LocalTokens provides t, LocalSpotOn provides focused, content = content)
+}
+
+/** True inside a [Spot] item that is selected right now. */
+val LocalSpotOn = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** The indication for a [Spot] item's clickable: the white spotlight on a TV, the normal one elsewhere. */
+@androidx.compose.runtime.Composable
+fun spot(radius: androidx.compose.ui.unit.Dp? = null, inset: androidx.compose.ui.unit.Dp = 0.dp): androidx.compose.foundation.Indication =
+    if (Tv.on) androidx.compose.runtime.remember(radius, inset) { SpotGlow(radius, inset) } else androidx.compose.foundation.LocalIndication.current
 
 /**
  * TV remote: a text box only brings up the on-screen keyboard after OK is pressed on it, so moving the selection
@@ -128,3 +182,26 @@ fun TvTextInput(startArmed: Boolean = false, content: @androidx.compose.runtime.
             }, selected)
     }
 }
+
+/**
+ * OK on the remote: a short press runs [onClick], holding it runs [onLong] once. Remotes signal a hold in
+ * different ways (key repeats, a long-press flag, or just a long gap before the key comes up), so all three count.
+ */
+fun Modifier.okHold(onClick: () -> Unit, onLong: () -> Unit): Modifier = this.then(Modifier.onPreviewKeyEvent { ev ->
+    val ok = ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter
+    if (!ok) return@onPreviewKeyEvent false
+    val n = ev.nativeKeyEvent
+    when (ev.type) {
+        KeyEventType.KeyDown -> {
+            if (n.repeatCount == 0) { OkPress.long = false; OkPress.down = true }
+            else if (OkPress.down && !OkPress.long) { OkPress.long = true; onLong() }
+        }
+        KeyEventType.KeyUp -> {
+            if (OkPress.down && !OkPress.long) { if (n.eventTime - n.downTime >= 550) onLong() else onClick() }
+            OkPress.down = false; OkPress.long = false
+        }
+    }
+    true
+})
+
+private object OkPress { var down = false; var long = false }

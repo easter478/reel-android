@@ -8,6 +8,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
+/** How live channels are laid out on a TV. */
+enum class TvLayout(val label: String, val hint: String) {
+    Split("Split guide", "Channel list on the left, mini player and TV guide on the right"),
+    Grid("Logo grid", "Categories on the left, channel logos in the middle, mini player and guide on the right"),
+    Timeline("Guide timeline", "Mini player and details on top, a TV guide grid of channels and times below"),
+}
 enum class ThemeMode(val label: String) { System("Match system"), Light("Light"), Dark("Dark") }
 enum class Decoder(val label: String, val hint: String) {
     Auto("Automatic", "Hardware when the phone can, software otherwise"),
@@ -52,15 +58,22 @@ object Prefs {
     var thumbCycle by mutableStateOf(true); private set
     /** Grid or list inside a playlist category, per kind (Live TV, Movies, Series). */
     var plGrid by mutableStateOf(setOf("Movie", "Series")); private set
-    var plAdult by mutableStateOf(true); private set
+    var plAdult by mutableStateOf(false); private set
     var plPreview by mutableStateOf(true); private set
+    var tvLayout by mutableStateOf(TvLayout.Split); private set
     /** Phone remote web page (QR code). On by default on TVs, off on phones until the QR screen is opened. */
     var remoteOn by mutableStateOf(false); private set
     var defaultSpeed by mutableFloatStateOf(1f); private set
+    /** Look for a newer release on GitHub once a day and say so. */
+    var updateNotify by mutableStateOf(false); private set
+    var lastUpdateCheck: Long
+        get() = sp.getLong("lastUpdateCheck", 0L)
+        set(v) { sp.edit().putLong("lastUpdateCheck", v).apply() }
 
     fun init(ctx: Context) {
         sp = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE)
-        theme = enumOr(sp.getString("theme", null), ThemeMode.System)
+        // TVs start dark; phones follow the system until a theme is picked
+        theme = enumOr(sp.getString("theme", null), if (com.reel.player.ui.Tv.on) ThemeMode.Dark else ThemeMode.System)
         decoder = enumOr(sp.getString("decoder", null), Decoder.Auto)
         passthrough = sp.getBoolean("passthrough", false)
         resume = sp.getBoolean("resume", true)
@@ -78,8 +91,10 @@ object Prefs {
             ?: if (sp.getBoolean("libraryGrid", true)) LibLayout.Grid else LibLayout.List
         thumbCycle = sp.getBoolean("thumbCycle", true)
         plGrid = sp.getStringSet("plGrid", null)?.toSet() ?: setOf("Movie", "Series")
-        plAdult = sp.getBoolean("plAdult", true)
+        plAdult = sp.getBoolean("plAdult", false)
+        updateNotify = sp.getBoolean("updateNotify", false)
         plPreview = sp.getBoolean("plPreview", true)
+        tvLayout = enumOr(sp.getString("tvLayout", null), TvLayout.Split)
         remoteOn = sp.getBoolean("remoteOn", com.reel.player.ui.Tv.on)
         defaultSpeed = sp.getFloat("defaultSpeed", 1f)
     }
@@ -114,8 +129,10 @@ object Prefs {
     fun putLibrarySort(v: LibSort) { librarySort = v; sp.edit().putString("librarySort", v.name).apply() }
     fun putLibraryLayout(v: LibLayout) { libraryLayout = v; sp.edit().putString("libraryLayout", v.name).apply() }
     fun putThumbCycle(v: Boolean) { thumbCycle = v; sp.edit().putBoolean("thumbCycle", v).apply() }
+    fun putTvLayout(v: TvLayout) { tvLayout = v; sp.edit().putString("tvLayout", v.name).apply() }
     fun putPlPreview(v: Boolean) { plPreview = v; sp.edit().putBoolean("plPreview", v).apply() }
     fun putRemoteOn(v: Boolean) { remoteOn = v; sp.edit().putBoolean("remoteOn", v).apply() }
+    fun putUpdateNotify(v: Boolean) { updateNotify = v; sp.edit().putBoolean("updateNotify", v).apply() }
     fun putPlAdult(v: Boolean) { plAdult = v; sp.edit().putBoolean("plAdult", v).apply() }
     fun putPlGrid(kind: String, grid: Boolean) { plGrid = if (grid) plGrid + kind else plGrid - kind; sp.edit().putStringSet("plGrid", plGrid).apply() }
     fun putDefaultSpeed(v: Float) { defaultSpeed = v; sp.edit().putFloat("defaultSpeed", v).apply() }

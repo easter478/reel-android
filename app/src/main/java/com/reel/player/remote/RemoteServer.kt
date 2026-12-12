@@ -214,7 +214,7 @@ object RemoteServer {
 
     private fun deviceName(): String =
         runCatching { Settings.Global.getString(ctx.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: Build.MODEL ?: "Reel"
+            ?: Build.MODEL ?: "Reel IPTV"
 
     private fun kinds() = PlKind.entries.filter { it != PlKind.Adult || Prefs.plAdult }
 

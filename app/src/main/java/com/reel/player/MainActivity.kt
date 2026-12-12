@@ -23,6 +23,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
@@ -46,6 +49,7 @@ import com.reel.player.player.PlayQueue
 import com.reel.player.player.PlayerActivity
 import com.reel.player.data.Playlists
 import com.reel.player.screens.BrowseScreen
+import com.reel.player.screens.FavouritesScreen
 import com.reel.player.screens.FolderScreen
 import com.reel.player.screens.FoldersScreen
 import com.reel.player.screens.HomeScreen
@@ -73,7 +77,8 @@ sealed interface Route {
 object Nav {
     val stack = mutableStateListOf<Route>(Route.Tabs)
     var tab by mutableIntStateOf(0)
-    const val TAB_PLAYLISTS = 2
+    /** TVs have Favourites, Playlists, Settings; phones Home, Network, Playlists, Settings. */
+    val TAB_PLAYLISTS get() = if (com.reel.player.ui.Tv.on) 1 else 2
     var forward by mutableStateOf(true)
     fun go(r: Route) { forward = true; stack.add(r) }
     fun back(): Boolean { if (stack.size <= 1) return false; forward = false; stack.removeAt(stack.lastIndex); return true }
@@ -101,6 +106,12 @@ class MainActivity : ComponentActivity() {
                         statusBarStyle = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t),
                         navigationBarStyle = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t),
                     )
+                }
+                // "Tell me when there's a new version": once a day, a short note when GitHub has a newer release
+                LaunchedEffect(com.reel.player.data.Prefs.updateNotify) {
+                    com.reel.player.data.Updater.dailyCheck()?.let { r ->
+                        android.widget.Toast.makeText(this@MainActivity, "Reel IPTV ${r.version} is available · Settings › About", android.widget.Toast.LENGTH_LONG).show()
+                    }
                 }
                 Shell()
             }
@@ -139,12 +150,19 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class TabDef(val label: String, val icon: ImageVector, val iconOn: ImageVector)
-private val tabs = listOf(
+private val phoneTabs = listOf(
     TabDef("Home", Icons.Rounded.Home, Icons.Rounded.Home),
     TabDef("Network", Icons.Rounded.Lan, Icons.Rounded.Lan),
     TabDef("Playlists", Icons.AutoMirrored.Rounded.PlaylistPlay, Icons.AutoMirrored.Rounded.PlaylistPlay),
     TabDef("Settings", Icons.Rounded.Tune, Icons.Rounded.Tune),
 )
+/** On a TV Reel IPTV is only about IPTV: no phone videos, no network shares. */
+private val tvTabs = listOf(
+    TabDef("Favourites", Icons.Rounded.Star, Icons.Rounded.Star),
+    TabDef("Playlists", Icons.AutoMirrored.Rounded.PlaylistPlay, Icons.AutoMirrored.Rounded.PlaylistPlay),
+    TabDef("Settings", Icons.Rounded.Tune, Icons.Rounded.Tune),
+)
+private val tabs get() = if (com.reel.player.ui.Tv.on) tvTabs else phoneTabs
 
 @Composable
 private fun Shell() {
@@ -165,7 +183,8 @@ private fun Shell() {
                 }, label = "route") { r ->
                     when (r) {
                         Route.Tabs -> AnimatedContent(Nav.tab, transitionSpec = { fadeIn(tween(Motion.fade)) togetherWith fadeOut(tween(Motion.fade)) }, label = "tab") { tab ->
-                            when (tab) { 0 -> HomeScreen(); 1 -> NetworkScreen(); 2 -> PlaylistsScreen(); else -> SettingsScreen() }
+                            if (com.reel.player.ui.Tv.on) when (tab) { 0 -> FavouritesScreen(); 1 -> PlaylistsScreen(); else -> SettingsScreen() }
+                            else when (tab) { 0 -> HomeScreen(); 1 -> NetworkScreen(); 2 -> PlaylistsScreen(); else -> SettingsScreen() }
                         }
                         Route.Folders -> FoldersScreen()
                         is Route.Folder -> FolderScreen(r.path)
@@ -188,19 +207,26 @@ private fun TabBar(modifier: Modifier, contentFocus: FocusRequester) {
     val tabFocus = remember { List(tabs.size) { FocusRequester() } }
     Row(
         modifier.navigationBarsPadding().padding(horizontal = Space.m, vertical = Space.m).widthIn(max = 520.dp).fillMaxWidth()
-            .height(64.dp).chrome(Radius.xl).padding(horizontal = Space.s)
+            // TV: a solid dark dock (frosting looks grainy on TV boxes), pill tabs inside it
+            .then(if (Tv.on) Modifier.height(72.dp).dock() else Modifier.height(64.dp).chrome(Radius.xl).padding(horizontal = Space.s))
             // TV remote: coming down into the bar lands on the tab you're on, not whichever sits nearest
             .focusProperties { onEnter = { tabFocus[Nav.tab].requestFocus() } }.focusGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEachIndexed { i, d ->
             val on = Nav.tab == i
-            Column(
-                Modifier.weight(1f).fillMaxHeight().focusRequester(tabFocus[i]).focusProperties { up = contentFocus }.clickable(role = Role.Tab, onClickLabel = d.label) { Nav.tab = i },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(if (on) d.iconOn else d.icon, null, tint = if (on) t.accentText else t.muted, modifier = Modifier.size(24.dp))
-                T(d.label, Type.caption, if (on) t.accentText else t.muted, maxLines = 1)
+            val src = remember { MutableInteractionSource() }
+            Spot(src) {
+                val st = LocalTokens.current
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().then(if (Tv.on) Modifier.clip(RoundedCornerShape(Radius.pill)) else Modifier)
+                        .focusRequester(tabFocus[i]).focusProperties { up = contentFocus }
+                        .clickable(interactionSource = src, indication = spot(radius = Radius.pill), role = Role.Tab, onClickLabel = d.label) { Nav.tab = i },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(if (on) d.iconOn else d.icon, null, tint = if (on) st.accentText else st.muted, modifier = Modifier.size(24.dp))
+                    T(d.label, Type.caption, if (on) st.accentText else st.muted, maxLines = 1)
+                }
             }
         }
     }

@@ -68,6 +68,12 @@ object Epg {
         return cur to next
     }
 
+    /** A channel's programmes that overlap [from]..[to], in order (the guide keeps a few hours ahead). */
+    fun programmes(playlist: String?, key: String, from: Long, to: Long): List<Prog> {
+        if (key.isEmpty() || playlist == null || loadedFor != playlist) return emptyList()
+        return guide[key]?.filter { it.stop > from && it.start < to }.orEmpty()
+    }
+
     fun hasGuide(playlist: String) = loadedFor == playlist && guide.isNotEmpty()
 
     /** Loads the playlist's guide from disk, downloading a fresh one when it's missing or old. Safe to call often. */

@@ -35,9 +35,9 @@ object Thumbs {
         if (missed(uri)) return null
         return gate.withPermit {
             withContext(Dispatchers.IO) {
-                val bmp = runCatching { ctx.contentResolver.loadThumbnail(uri, Size(512, 288), null) }.getOrNull()
+                val bmp = (if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) runCatching { ctx.contentResolver.loadThumbnail(uri, Size(512, 288), null) }.getOrNull() else null)
                     ?: runCatching {
-                        MediaMetadataRetriever().use { r ->
+                        MediaMetadataRetriever().useCompat { r ->
                             r.setDataSource(ctx, uri)
                             val dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                             r.getScaledFrameAtTime(dur * 150, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 288)
@@ -97,10 +97,10 @@ object Thumbs {
             val ks = ArrayList<Int>()
             withContext(Dispatchers.IO) {
                 runCatching {
-                    MediaMetadataRetriever().use { r ->
+                    MediaMetadataRetriever().useCompat { r ->
                         r.setDataSource(ctx, uri)
                         val dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                        if (dur < 2000) return@use
+                        if (dur < 2000) return@useCompat
                         var fails = 0
                         for (k in 1..FRAMES) {
                             ensureActive()
@@ -143,3 +143,7 @@ object Thumbs {
         }
     }
 }
+
+/** MediaMetadataRetriever is only AutoCloseable from Android 10; Fire OS 7 is Android 9. */
+private inline fun <T> MediaMetadataRetriever.useCompat(block: (MediaMetadataRetriever) -> T): T =
+    try { block(this) } finally { runCatching { release() } }

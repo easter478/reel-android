@@ -62,6 +62,57 @@ import org.videolan.libvlc.util.VLCVideoLayout
  */
 @Composable
 fun PreviewArea(playlist: String, data: PlaylistData?, modifier: Modifier = Modifier, onFullScreen: () -> Unit) {
+    PreviewLifecycle()
+    BackHandler(Preview.active) { Preview.stop() }
+    AnimatedVisibility(Preview.active, modifier, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        Column(if (Preview.full) Modifier.fillMaxSize() else Modifier) {
+            PreviewBox(playlist, data, onFullScreen)
+            if (!Preview.full && data != null && Preview.playlistId == playlist && Preview.key in 0 until data.size) InfoStrip(playlist, data, Preview.key)
+        }
+    }
+}
+
+/**
+ * TV live layouts: the mini player drawn over its place in the layout ([slot], relative to the parent box).
+ * Full screen makes this same box fill the screen, so the video surface and the stream carry on.
+ */
+@Composable
+internal fun TvPreviewSurface(playlist: String, data: PlaylistData?, slot: androidx.compose.ui.geometry.Rect?, onFullScreen: () -> Unit) {
+    PreviewLifecycle()
+    if (!Preview.active || (slot == null && !Preview.full)) return
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val shape = RoundedCornerShape(Radius.lg)
+    val full = Preview.full
+    Box(if (full) Modifier.fillMaxSize().background(Cinema.letterbox)
+        else with(density) { Modifier.offset { androidx.compose.ui.unit.IntOffset(slot!!.left.toInt(), slot.top.toInt()) }.size(slot!!.width.toDp(), slot.height.toDp()) }
+            .clip(shape).background(Cinema.letterbox).border(1.dp, Cinema.pillRim, shape)) {
+        AndroidView(factory = { c -> VLCVideoLayout(c).also(Preview::attach) }, onRelease = { Preview.detach(it) }, modifier = Modifier.fillMaxSize())
+        if (full) InPlaceFullScreen() else TvMiniOverlay()
+    }
+}
+
+/** Over the TV mini player: nothing to select (the remote stays in the list), just state and a hint. */
+@Composable
+private fun BoxScope.TvMiniOverlay() {
+    if (Preview.error != null || Preview.loading) Box(Modifier.fillMaxSize().background(Cinema.letterbox))
+    if ((Preview.loading || Preview.buffering) && Preview.error == null) CircularProgressIndicator(Modifier.align(Alignment.Center).size(30.dp), color = Cinema.icon, strokeWidth = 3.dp)
+    Preview.error?.let {
+        Column(Modifier.align(Alignment.Center).padding(Space.l), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Rounded.ErrorOutline, null, tint = Cinema.icon, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.height(Space.xs)); T(it, Type.small, Cinema.icon, Modifier, maxLines = 2)
+        }
+    }
+    if (!Preview.seekable) T("LIVE", Type.label, Cinema.icon, Modifier.padding(Space.s).clip(RoundedCornerShape(Radius.sm)).background(androidx.compose.ui.graphics.Color(0xE6E11D48)).padding(horizontal = 6.dp, vertical = 2.dp))
+    Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Cinema.scrimBottom).padding(start = Space.m, end = Space.m, top = Space.l, bottom = Space.s),
+        verticalAlignment = Alignment.CenterVertically) {
+        T(Preview.title, Type.caption, Cinema.icon, Modifier.weight(1f), maxLines = 1)
+        T("OK · Full screen", Type.caption, Cinema.dim)
+    }
+}
+
+/** Stops the preview when its screen goes away; full screen in place keeps playing like the player screen. */
+@Composable
+private fun PreviewLifecycle() {
     val life = LocalLifecycleOwner.current
     val ctx = LocalContext.current
     DisposableEffect(life) {
@@ -77,13 +128,6 @@ fun PreviewArea(playlist: String, data: PlaylistData?, modifier: Modifier = Modi
         }
         life.lifecycle.addObserver(obs)
         onDispose { life.lifecycle.removeObserver(obs); Preview.stop() }
-    }
-    BackHandler(Preview.active) { Preview.stop() }
-    AnimatedVisibility(Preview.active, modifier, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-        Column(if (Preview.full) Modifier.fillMaxSize() else Modifier) {
-            PreviewBox(playlist, data, onFullScreen)
-            if (!Preview.full && data != null && Preview.playlistId == playlist && Preview.key in 0 until data.size) InfoStrip(playlist, data, Preview.key)
-        }
     }
 }
 
@@ -208,7 +252,7 @@ private fun BoxScope.InPlaceFullScreen() {
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
         val cutout = w.attributes.layoutInDisplayCutoutMode
-        w.attributes = w.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        w.attributes = w.attributes.apply { layoutInDisplayCutoutMode = (if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES) }
         onDispose {
             bars.show(WindowInsetsCompat.Type.systemBars())
             w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

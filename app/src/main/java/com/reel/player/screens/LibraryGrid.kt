@@ -67,10 +67,10 @@ fun LayoutButton() {
             border = androidx.compose.foundation.BorderStroke(1.dp, t.hairline)) {
             LibLayout.entries.forEach { l ->
                 val on = l == Prefs.libraryLayout
-                DropdownMenuItem(
-                    text = { Column { T(l.label, Type.bodyStrong, if (on) t.accentText else t.text); T(l.hint, Type.small, t.muted, maxLines = 1) } },
-                    leadingIcon = { Icon(l.icon, null, tint = if (on) t.accentText else t.muted) },
-                    trailingIcon = { if (on) Icon(Icons.Rounded.Check, null, tint = t.accentText) },
+                MenuItem(
+                    text = { Column { T(l.label, Type.bodyStrong, if (on) LocalTokens.current.accentText else LocalTokens.current.text); T(l.hint, Type.small, LocalTokens.current.muted, maxLines = 1) } },
+                    leadingIcon = { Icon(l.icon, null, tint = if (on) LocalTokens.current.accentText else LocalTokens.current.muted) },
+                    trailingIcon = { if (on) Icon(Icons.Rounded.Check, null, tint = LocalTokens.current.accentText) },
                     onClick = { Prefs.putLibraryLayout(l); open = false })
             }
         }

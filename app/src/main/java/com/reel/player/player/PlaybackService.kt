@@ -26,7 +26,9 @@ class PlaybackService : Service() {
             ACTION_CLOSE -> { PlayerController.release(); stopSelf(); return START_NOT_STICKY }
         }
         if (!PlayerController.isActive) { stopSelf(); return START_NOT_STICKY }
-        startForeground(ID, build(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        // Fire OS 7 / Android 9 has no foreground-service types
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) startForeground(ID, build(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        else startForeground(ID, build(this))
         return START_NOT_STICKY
     }
 
@@ -52,7 +54,7 @@ class PlaybackService : Service() {
             val item = PlayerController.current
             return NotificationCompat.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(item?.label ?: "Reel")
+                .setContentTitle(item?.label ?: "Reel IPTV")
                 .setContentText(if (PlayerController.playing) "Playing" else "Paused")
                 .setContentIntent(open)
                 .setOngoing(PlayerController.playing)

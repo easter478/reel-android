@@ -1,5 +1,6 @@
 package com.reel.player.screens
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -101,7 +102,10 @@ private fun PlaylistCard(p: SavedPlaylist, onOpen: () -> Unit) {
     var renaming by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val reading = Playlists.readingId == p.id
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).card(Radius.lg).clickable(onClickLabel = "Open ${p.name}", role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen)) {
+    val spotSrc = remember { MutableInteractionSource() }
+    Spot(spotSrc) {
+    val t = LocalTokens.current
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).card(Radius.lg).clickable(interactionSource = spotSrc, indication = spot(), onClickLabel = "Open ${p.name}", role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen)) {
         Column(Modifier.fillMaxSize().padding(Space.m)) {
             Row(verticalAlignment = Alignment.Top) {
                 Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radius.md))
@@ -139,23 +143,24 @@ private fun PlaylistCard(p: SavedPlaylist, onOpen: () -> Unit) {
         }
         DropdownMenu(menu, { menu = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.md),
             border = androidx.compose.foundation.BorderStroke(1.dp, t.hairline), modifier = Modifier.align(Alignment.TopEnd)) {
-            if (p.isUrl) DropdownMenuItem({ T("Update from the link") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null, tint = t.muted) }, onClick = {
+            if (p.isUrl) MenuItem({ T("Update from the link") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null, tint = LocalTokens.current.muted) }, onClick = {
                 menu = false; busy = true
                 scope.launch {
                     Playlists.refresh(p).onFailure { Toast.makeText(ctx, it.message ?: "Couldn't update the playlist.", Toast.LENGTH_LONG).show() }
                     busy = false
                 }
             })
-            DropdownMenuItem({ T("Rename") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = t.muted) }, onClick = { menu = false; renaming = true })
-            DropdownMenuItem({ T("Remove", color = t.bad) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = t.bad) }, onClick = { menu = false; confirm = true })
+            MenuItem({ T("Rename") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = LocalTokens.current.muted) }, onClick = { menu = false; renaming = true })
+            MenuItem({ T("Remove", color = LocalTokens.current.bad) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = LocalTokens.current.bad) }, onClick = { menu = false; confirm = true })
         }
+    }
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.xl),
         title = { T("Remove ${p.name}?", Type.title) },
         text = { T("Reel's copy and the saved link are deleted from this phone. The original file or link is not touched.", Type.small, t.muted) },
-        confirmButton = { TextButton({ Playlists.remove(p.id); confirm = false }) { T("Remove", Type.bodyStrong, t.bad) } },
-        dismissButton = { TextButton({ confirm = false }) { T("Cancel", Type.bodyStrong, t.muted) } },
+        confirmButton = { DialogButton({ Playlists.remove(p.id); confirm = false }) { T("Remove", Type.bodyStrong, LocalTokens.current.bad) } },
+        dismissButton = { DialogButton({ confirm = false }) { T("Cancel", Type.bodyStrong, LocalTokens.current.muted) } },
     )
     if (renaming) {
         var name by remember { mutableStateOf(p.name) }
@@ -163,8 +168,8 @@ private fun PlaylistCard(p: SavedPlaylist, onOpen: () -> Unit) {
             onDismissRequest = { renaming = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.xl),
             title = { T("Rename playlist", Type.title) },
             text = { Field("Name", name, { name = it }) },
-            confirmButton = { TextButton({ Playlists.rename(p.id, name.trim()); renaming = false }) { T("Save", Type.bodyStrong, t.accentText) } },
-            dismissButton = { TextButton({ renaming = false }) { T("Cancel", Type.bodyStrong, t.muted) } },
+            confirmButton = { DialogButton({ Playlists.rename(p.id, name.trim()); renaming = false }) { T("Save", Type.bodyStrong, LocalTokens.current.accentText) } },
+            dismissButton = { DialogButton({ renaming = false }) { T("Cancel", Type.bodyStrong, LocalTokens.current.muted) } },
         )
     }
 }

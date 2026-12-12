@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -152,7 +154,7 @@ fun ReelTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalTokens provides t) {
         MaterialTheme(colorScheme = scheme) {
             // TV remote: the selected item glows instead of rippling
-            if (Tv.on) CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides FocusGlow(t.accent), content = content)
+            if (Tv.on) CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides FocusGlow(t.text), content = content)
             else content()
         }
     }
@@ -180,6 +182,16 @@ fun Modifier.card(radius: Dp = Radius.md, selected: Boolean = false): Modifier {
     return this.clip(shape).background(if (selected) t.accentSoft else t.glassTint).border(1.dp, if (selected) t.accent.copy(.45f) else t.hairline, shape)
 }
 
+/** TV dock: solid near-black pill with a hairline rim and soft shadow (no frosting, which looks grainy on TV boxes). */
+@Composable
+fun Modifier.dock(): Modifier {
+    val t = LocalTokens.current
+    val shape = RoundedCornerShape(Radius.pill)
+    val fill = if (t.dark) Color(0xFF17171D) else Color(0xFFF7F7FA)
+    return this.shadow(16.dp, shape, ambientColor = Color.Black.copy(.5f), spotColor = Color.Black.copy(.5f)).clip(shape).background(fill)
+        .border(1.dp, t.hairline, shape).padding(6.dp)
+}
+
 /** Floating bars (tab bar, top bar): real frosted glass (blur of the screen under it + theme tint + hairline). */
 @Composable
 fun Modifier.chrome(radius: Dp): Modifier {
@@ -191,7 +203,7 @@ fun Modifier.chrome(radius: Dp): Modifier {
         HazeBlurStyle {
             blurEnabled(true)
             blurRadius(30.dp)
-            noiseFactor(0.06f)
+            noiseFactor(0f) // no grain: it showed as a speckled bar on TVs
             backgroundColor(t.washBottom)
         }
     }

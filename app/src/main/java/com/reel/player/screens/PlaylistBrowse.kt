@@ -1,5 +1,6 @@
 package com.reel.player.screens
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -288,7 +289,10 @@ fun PlaylistScreen(id: String) {
 @Composable
 private fun RegionButton(current: String, count: Int, active: Boolean, onClick: () -> Unit) {
     val t = LocalTokens.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).card(Radius.md).clickable(onClickLabel = "Choose a region", role = Role.Button, onClick = onClick)
+    val spotSrc = remember { MutableInteractionSource() }
+    Spot(spotSrc) {
+    val t = LocalTokens.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).card(Radius.md).clickable(interactionSource = spotSrc, indication = spot(), onClickLabel = "Choose a region", role = Role.Button, onClick = onClick)
         .padding(horizontal = Space.m, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.Public, null, tint = if (active) t.accentText else t.muted, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(Space.m))
@@ -298,6 +302,7 @@ private fun RegionButton(current: String, count: Int, active: Boolean, onClick: 
         }
         T("$count regions", Type.small, t.muted)
         Icon(Icons.Rounded.ExpandMore, null, tint = t.muted)
+    }
     }
 }
 
@@ -337,13 +342,17 @@ private fun RegionSheet(d: PlaylistData, regions: List<Pair<Int, Int>>, selected
 @Composable
 private fun CategoryTile(title: String, count: Int, icon: ImageVector, accent: Boolean = false, tab: String? = null, onClick: () -> Unit) {
     val t = LocalTokens.current
-    Column(Modifier.fillMaxWidth().height(112.dp).card(Radius.lg).clickable(onClickLabel = "Open $title", onClick = onClick).padding(Space.m)) {
+    val spotSrc = remember { MutableInteractionSource() }
+    Spot(spotSrc) {
+    val t = LocalTokens.current
+    Column(Modifier.fillMaxWidth().height(112.dp).card(Radius.lg).clickable(interactionSource = spotSrc, indication = spot(), onClickLabel = "Open $title", onClick = onClick).padding(Space.m)) {
         Box(Modifier.size(32.dp).clip(RoundedCornerShape(Radius.sm)).background(if (accent) t.accentSoft else t.row), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = if (accent) t.accentText else t.muted, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.weight(1f))
         T(title, Type.bodyStrong, maxLines = 2)
         T(if (tab != null) "$tab · ${itemsLabel(count)}" else itemsLabel(count), Type.small, t.muted, maxLines = 1)
+    }
     }
 }
 
@@ -353,13 +362,15 @@ private val DECADES = listOf(2020, 2010, 2000, 1990, 1980, 1)
 private fun decadeLabel(d: Int) = if (d == 1) "Older" else "${d}s"
 
 @Composable
-fun PlaylistGroupScreen(id: String, kindOrd: Int, group: Int, region0: Int) {
+fun PlaylistGroupScreen(id: String, kindOrd: Int, group0: Int, region0: Int) {
     val t = LocalTokens.current
     val ctx = LocalContext.current
     val p = Playlists.byId(id)
     if (p == null) { LaunchedEffect(Unit) { Nav.back() }; return }
     val (data, failed) = rememberPlaylist(p)
     val kind = PlKind.entries[kindOrd]
+    // TV logo-grid layout: the category rail switches category without leaving the screen
+    var group by rememberSaveable { mutableIntStateOf(group0) }
     var region by rememberSaveable { mutableIntStateOf(region0) }
     var quality by rememberSaveable { mutableIntStateOf(-1) }
     var decade by rememberSaveable { mutableIntStateOf(-1) }
@@ -374,7 +385,7 @@ fun PlaylistGroupScreen(id: String, kindOrd: Int, group: Int, region0: Int) {
     var base by remember { mutableStateOf<Base?>(null) }
     // Favourites / Continue watching follow changes (un-starring removes the item from the list)
     val libVersion = if (group <= GROUP_FAVS) PlLibrary.version else 0
-    LaunchedEffect(data, libVersion) {
+    LaunchedEffect(data, libVersion, group) {
         val d = data ?: return@LaunchedEffect
         val started = if (group == GROUP_CONTINUE) PlLibrary.inProgress(id, kindOrd) else emptyList()
         val rank = started.withIndex().associate { it.value to it.index }
@@ -458,7 +469,19 @@ fun PlaylistGroupScreen(id: String, kindOrd: Int, group: Int, region0: Int) {
         Preview.play(ctx, id, idx, d.play(idx, id))
     }
 
-    Column(Modifier.fillMaxSize()) {
+    if (Tv.on && kind == PlKind.Live) {
+        val v = view
+        TvLiveBrowser(id, data, if (base == null) null else v?.items, title,
+            sub = if (v == null) Playlists.progress ?: "Opening…" else itemsLabel(v.items.size) + (Epg.status?.let { " · $it" } ?: ""),
+            group = group, onGroup = { group = it }, searching = searching,
+            search = { SearchField(query, { query = it }, "Channel", Modifier.padding(bottom = Space.s)) }) {
+            IconBtn(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, if (searching) "Close search" else "Search") {
+                searching = !searching; if (!searching) query = ""
+            }
+            IconBtn(Icons.Rounded.Tune, if (active.isEmpty()) "Filters and sort" else "Filters and sort, ${active.size} on",
+                tint = if (active.isEmpty()) t.text else t.accentText) { filtersOpen = true }
+        }
+    } else Column(Modifier.fillMaxSize()) {
         if (!Preview.full) run {
             val v = view
             val sub = when {
@@ -543,7 +566,10 @@ fun PlaylistGroupScreen(id: String, kindOrd: Int, group: Int, region0: Int) {
 private fun LogoTile(title: String, logo: String, badge: String?, selected: Boolean = false, now: String? = null, fav: Boolean = false,
     onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val t = LocalTokens.current
-    Column(Modifier.fillMaxWidth().combinedClickable(onClickLabel = if (selected) "Play $title full screen" else "Preview $title", role = Role.Button, onClick = onClick,
+    val spotSrc = remember { MutableInteractionSource() }
+    Spot(spotSrc) {
+    val t = LocalTokens.current
+    Column(Modifier.fillMaxWidth().combinedClickable(interactionSource = spotSrc, indication = spot(), onClickLabel = if (selected) "Play $title full screen" else "Preview $title", role = Role.Button, onClick = onClick,
         onLongClickLabel = if (fav) "Remove from Favourites" else "Add to Favourites", onLongClick = onLongClick)) {
         var ok by remember(logo) { mutableStateOf(false) }
         Box(Modifier.fillMaxWidth().aspectRatio(1f).card(Radius.md)
@@ -557,6 +583,7 @@ private fun LogoTile(title: String, logo: String, badge: String?, selected: Bool
         Spacer(Modifier.height(Space.xs))
         T(title, Type.caption, maxLines = 2)
         if (now != null) T(now, Type.caption, t.muted, maxLines = 1)
+    }
     }
 }
 
@@ -574,7 +601,10 @@ private fun FavMark(modifier: Modifier) {
 private fun PosterTile(title: String, art: String, sub: String?, badge: String?, icon: ImageVector, selected: Boolean = false,
     fav: Boolean = false, progress: Float = -1f, watched: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val t = LocalTokens.current
-    Column(Modifier.fillMaxWidth().combinedClickable(onClickLabel = "Open $title", role = Role.Button, onClick = onClick,
+    val spotSrc = remember { MutableInteractionSource() }
+    Spot(spotSrc) {
+    val t = LocalTokens.current
+    Column(Modifier.fillMaxWidth().combinedClickable(interactionSource = spotSrc, indication = spot(), onClickLabel = "Open $title", role = Role.Button, onClick = onClick,
         onLongClickLabel = if (fav) "Remove from Favourites" else "Add to Favourites", onLongClick = onLongClick)) {
         var ok by remember(art) { mutableStateOf(false) }
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(Radius.md))
@@ -592,13 +622,17 @@ private fun PosterTile(title: String, art: String, sub: String?, badge: String?,
         T(title, Type.caption, maxLines = 2)
         if (sub != null) T(sub, Type.caption, t.muted, maxLines = 1)
     }
+    }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun MediaListRow(title: String, art: String, sub: String, icon: ImageVector, fav: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val t = LocalTokens.current
-    Row(Modifier.fillMaxWidth().card(Radius.md).combinedClickable(onClickLabel = "Open $title", onClick = onClick,
+    val spotSrc = remember { MutableInteractionSource() }
+    Spot(spotSrc) {
+    val t = LocalTokens.current
+    Row(Modifier.fillMaxWidth().card(Radius.md).combinedClickable(interactionSource = spotSrc, indication = spot(), onClickLabel = "Open $title", onClick = onClick,
         onLongClickLabel = if (fav) "Remove from Favourites" else "Add to Favourites", onLongClick = onLongClick).padding(Space.m),
         verticalAlignment = Alignment.CenterVertically) {
         var ok by remember(art) { mutableStateOf(false) }
@@ -615,6 +649,7 @@ private fun MediaListRow(title: String, art: String, sub: String, icon: ImageVec
             T(sub, Type.small, t.muted, maxLines = 1)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = t.muted)
+    }
     }
 }
 
@@ -736,9 +771,12 @@ fun PlaylistShowScreen(id: String, group: Int, show: String) {
             val on = Preview.playlistId == id && Preview.key == idx
             val ep = series?.let { Xtream.cachedEpisode(d.url(idx)) }
             val spot = spotOf(id, d, idx)
+            val spotSrc = remember { MutableInteractionSource() }
+            Spot(spotSrc) {
+            val t = LocalTokens.current
             Row(Modifier.fillMaxWidth().card(Radius.md)
                 .then(if (on) Modifier.background(t.accentSoft, RoundedCornerShape(Radius.md)).border(1.5.dp, t.accent, RoundedCornerShape(Radius.md)) else Modifier)
-                .clickable(onClickLabel = if (on) "Play ${d.title(idx)} full screen" else "Play ${d.title(idx)}") {
+                .clickable(interactionSource = spotSrc, indication = com.reel.player.ui.spot(), onClickLabel = if (on) "Play ${d.title(idx)} full screen" else "Play ${d.title(idx)}") {
                     if (!Prefs.plPreview || on) full(k) else Preview.play(ctx, id, idx, d.play(idx, id))
                 }
                 .padding(Space.m), verticalAlignment = Alignment.CenterVertically) {
@@ -755,6 +793,7 @@ fun PlaylistShowScreen(id: String, group: Int, show: String) {
                     if (spot?.partial == true) { Spacer(Modifier.height(Space.xs)); ProgressLine(spot.fraction) }
                 }
                 if (on) Icon(Icons.Rounded.Fullscreen, null, tint = t.accentText) else Icon(Icons.Rounded.PlayArrow, null, tint = t.muted)
+            }
             }
         }
     }

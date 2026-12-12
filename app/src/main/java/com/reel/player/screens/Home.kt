@@ -82,15 +82,15 @@ fun HomeScreen() {
     LibraryGrid(list, layout, tabBarClearance(), gridState) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                ScreenHeader("Reel") {
+                ScreenHeader("Reel IPTV") {
                     IconBtn(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, if (searching) "Close search" else "Search") { searching = !searching; if (!searching) query = "" }
                     Box {
                         IconBtn(Icons.Rounded.Add, "Open", filled = true) { openMenu = true }
                         DropdownMenu(openMenu, { openMenu = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.md),
                             border = androidx.compose.foundation.BorderStroke(1.dp, t.hairline)) {
-                            DropdownMenuItem({ T("Open files…") }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null, tint = t.muted) },
+                            MenuItem({ T("Open files…") }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null, tint = LocalTokens.current.muted) },
                                 onClick = { openMenu = false; openFile.launch(arrayOf("video/*", "audio/*", "application/octet-stream", "application/x-matroska")) })
-                            DropdownMenuItem({ T("Open network stream…") }, leadingIcon = { Icon(Icons.Rounded.Link, null, tint = t.muted) },
+                            MenuItem({ T("Open network stream…") }, leadingIcon = { Icon(Icons.Rounded.Link, null, tint = LocalTokens.current.muted) },
                                 onClick = { openMenu = false; streamDialog = true })
                         }
                     }
@@ -159,8 +159,8 @@ private fun SortButton() {
         DropdownMenu(open, { open = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.md),
             border = androidx.compose.foundation.BorderStroke(1.dp, t.hairline)) {
             LibSort.entries.forEach { s ->
-                DropdownMenuItem({ T(s.label, color = if (s == Prefs.librarySort) t.accentText else t.text) },
-                    trailingIcon = { if (s == Prefs.librarySort) Icon(Icons.Rounded.Check, null, tint = t.accentText) },
+                MenuItem({ T(s.label, color = if (s == Prefs.librarySort) LocalTokens.current.accentText else LocalTokens.current.text) },
+                    trailingIcon = { if (s == Prefs.librarySort) Icon(Icons.Rounded.Check, null, tint = LocalTokens.current.accentText) },
                     onClick = { Prefs.putLibrarySort(s); open = false })
             }
         }
@@ -194,10 +194,10 @@ private fun ContinueCard(w: Watched) {
         }
         DropdownMenu(menu, { menu = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.md),
             border = androidx.compose.foundation.BorderStroke(1.dp, t.hairline)) {
-            DropdownMenuItem({ T("Play from the start") }, leadingIcon = { Icon(Icons.Rounded.Replay, null, tint = t.muted) }, onClick = {
+            MenuItem({ T("Play from the start") }, leadingIcon = { Icon(Icons.Rounded.Replay, null, tint = LocalTokens.current.muted) }, onClick = {
                 menu = false; History.record(w.copy(position = 0)); playQueue(ctx, listOf(PlayItem(w.uri, w.title, w.serverId)), 0)
             })
-            DropdownMenuItem({ T("Remove from this row") }, leadingIcon = { Icon(Icons.Rounded.RemoveCircleOutline, null, tint = t.muted) },
+            MenuItem({ T("Remove from this row") }, leadingIcon = { Icon(Icons.Rounded.RemoveCircleOutline, null, tint = LocalTokens.current.muted) },
                 onClick = { menu = false; History.remove(w.uri) })
         }
     }
@@ -259,8 +259,8 @@ fun StreamDialog(onDismiss: () -> Unit) {
             Field("Address", url, { url = it.trim() }, placeholder = "https://… · rtsp://… · smb://…", keyboard = KeyboardType.Uri,
                 helper = "Works with http(s), HLS (.m3u8), DASH, RTSP, RTMP, UDP/RTP, SMB and NFS links. M3U playlist links are saved under Playlists.")
         },
-        confirmButton = { TextButton({
-            if (!ok) return@TextButton
+        confirmButton = { DialogButton({
+            if (!ok || busy) return@DialogButton
             if (isM3uLink(url)) {
                 // A playlist link: save it under Playlists and open it there.
                 busy = true
@@ -270,8 +270,8 @@ fun StreamDialog(onDismiss: () -> Unit) {
                 }
             } else { onDismiss(); playQueue(ctx, listOf(PlayItem(url, Uri.parse(url).lastPathSegment ?: url)), 0) }
         }, enabled = ok && !busy) {
-            T(if (busy) "Adding…" else if (isM3uLink(url)) "Add playlist" else "Play", Type.bodyStrong, if (ok && !busy) t.accentText else t.faint) } },
-        dismissButton = { TextButton(onDismiss) { T("Cancel", Type.bodyStrong, t.muted) } },
+            T(if (busy) "Adding…" else if (isM3uLink(url)) "Add playlist" else "Play", Type.bodyStrong, if (ok && !busy) LocalTokens.current.accentText else LocalTokens.current.faint) } },
+        dismissButton = { DialogButton(onDismiss) { T("Cancel", Type.bodyStrong, LocalTokens.current.muted) } },
     )
 }
 

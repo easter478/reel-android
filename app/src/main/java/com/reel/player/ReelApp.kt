@@ -27,7 +27,11 @@ class ReelApp : Application(), SingletonImageLoader.Factory {
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
-        ImageLoader.Builder(context).components { add(VideoFrameDecoder.Factory()) }.build()
+        ImageLoader.Builder(context).components {
+            add(VideoFrameDecoder.Factory())
+            // try logos even when Android reports no internet: IPTV boxes often serve them on the home network
+            add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(connectivityChecker = { coil3.network.ConnectivityChecker.ONLINE }))
+        }.build()
 
     companion object { lateinit var app: ReelApp }
 }

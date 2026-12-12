@@ -504,7 +504,7 @@ object PlayerController {
         val item = current ?: return
         s.setMetadata(MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, item.label)
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "Reel")
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "Reel IPTV")
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, length).build())
         s.setPlaybackState(PlaybackStateCompat.Builder()
             .setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or

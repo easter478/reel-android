@@ -368,9 +368,12 @@ private fun FeedbackPill(f: Feedback, modifier: Modifier) {
 
 @Composable
 private fun CinemaButton(icon: ImageVector, label: String, size: Dp = 44.dp, iconSize: Dp = size * .5f, pill: Boolean = true, tint: Color = Cinema.icon, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.size(size).clip(CircleShape).then(if (pill) Modifier.background(Cinema.pill).border(1.dp, Cinema.pillRim, CircleShape) else Modifier)
-        .clickable(role = Role.Button, onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, label, tint = tint, modifier = Modifier.size(iconSize))
+    val src = remember { MutableInteractionSource() }
+    Spot(src) {
+        Box(modifier.size(size).clip(CircleShape).then(if (pill) Modifier.background(Cinema.pill).border(1.dp, Cinema.pillRim, CircleShape) else Modifier)
+            .clickable(interactionSource = src, indication = spot(), role = Role.Button, onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
+            Icon(icon, label, tint = if (LocalSpotOn.current) LocalTokens.current.text else tint, modifier = Modifier.size(iconSize))
+        }
     }
 }
 
@@ -452,11 +455,15 @@ private fun Controls(
 
 @Composable
 private fun ToolChip(icon: ImageVector, text: String, onClick: () -> Unit) {
-    Row(Modifier.padding(horizontal = 4.dp).minimumInteractiveComponentSize().height(36.dp).clip(RoundedCornerShape(Radius.pill)).background(Cinema.pill).border(1.dp, Cinema.pillRim, RoundedCornerShape(Radius.pill))
-        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.m), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Cinema.icon, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(text, style = Type.caption, color = Cinema.icon, maxLines = 1)
+    val src = remember { MutableInteractionSource() }
+    Spot(src) {
+        val c = if (LocalSpotOn.current) LocalTokens.current.text else Cinema.icon
+        Row(Modifier.padding(horizontal = 4.dp).minimumInteractiveComponentSize().height(36.dp).clip(RoundedCornerShape(Radius.pill)).background(Cinema.pill).border(1.dp, Cinema.pillRim, RoundedCornerShape(Radius.pill))
+            .clickable(interactionSource = src, indication = spot(radius = Radius.pill), role = Role.Button, onClick = onClick).padding(horizontal = Space.m), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = c, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(text, style = Type.caption, color = c, maxLines = 1)
+        }
     }
 }
 
@@ -559,9 +566,12 @@ private fun UpNextCard(modifier: Modifier) {
         Text(next.label, style = Type.title.copy(shadow = Cinema.shadow), color = Cinema.icon, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(Space.m))
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(Radius.md)).border(1.dp, Cinema.pillRim, RoundedCornerShape(Radius.md))
-                .clickable(role = Role.Button, onClickLabel = "Don't play the next episode") { pc.stopAfterEpisode() }.padding(horizontal = Space.l), contentAlignment = Alignment.Center) {
-                Text("Cancel", style = Type.bodyStrong, color = Cinema.icon)
+            val cSrc = remember { MutableInteractionSource() }
+            Spot(cSrc) {
+                Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(Radius.md)).border(1.dp, Cinema.pillRim, RoundedCornerShape(Radius.md))
+                    .clickable(interactionSource = cSrc, indication = spot(radius = Radius.md), role = Role.Button, onClickLabel = "Don't play the next episode") { pc.stopAfterEpisode() }.padding(horizontal = Space.l), contentAlignment = Alignment.Center) {
+                    Text("Cancel", style = Type.bodyStrong, color = if (LocalSpotOn.current) LocalTokens.current.text else Cinema.icon)
+                }
             }
             Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(Radius.md)).background(Cinema.icon)
                 .clickable(role = Role.Button, onClickLabel = "Play the next episode now") { pc.playUpNext() }.padding(horizontal = Space.l), contentAlignment = Alignment.Center) {
@@ -657,14 +667,17 @@ private fun PanelTitle(text: String) = T(text, Type.title, modifier = Modifier.p
 
 @Composable
 private fun Choice(text: String, selected: Boolean, sub: String? = null, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    Spot(src) {
     val t = LocalTokens.current
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(Radius.md)).background(if (selected) t.accentSoft else Color.Transparent)
-        .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = Space.m, vertical = Space.m), verticalAlignment = Alignment.CenterVertically) {
+        .clickable(interactionSource = src, indication = spot(radius = Radius.md), role = Role.RadioButton, onClick = onClick).padding(horizontal = Space.m, vertical = Space.m), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             T(text, Type.bodyStrong, if (selected) t.accentText else t.text, maxLines = 2)
             sub?.let { T(it, Type.small, t.muted, maxLines = 2) }
         }
         if (selected) Icon(Icons.Rounded.Check, null, tint = t.accentText, modifier = Modifier.size(20.dp))
+    }
     }
 }
 
@@ -700,9 +713,13 @@ private fun SubtitlePanel(onLoad: () -> Unit) {
     pc.spuTracks.forEach { tr -> Choice(if (tr.id == -1) "Off" else tr.name, tr.id == pc.spuTrack) { pc.selectSpu(tr.id) } }
     if (pc.spuTracks.isEmpty()) T("This video has no subtitles built in.", Type.small, t.muted)
     Spacer(Modifier.height(Space.s))
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).clickable(onClick = onLoad).padding(Space.m), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.UploadFile, null, tint = t.accentText); Spacer(Modifier.width(Space.m))
-        Column { T("Load a subtitle file…", Type.bodyStrong, t.accentText); T("SRT, ASS/SSA, VTT, SUB/IDX, SUP", Type.small, t.muted) }
+    val loadSrc = remember { MutableInteractionSource() }
+    Spot(loadSrc) {
+        val t = LocalTokens.current
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).clickable(interactionSource = loadSrc, indication = spot(radius = Radius.md), onClick = onLoad).padding(Space.m), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.UploadFile, null, tint = t.accentText); Spacer(Modifier.width(Space.m))
+            Column { T("Load a subtitle file…", Type.bodyStrong, t.accentText); T("SRT, ASS/SSA, VTT, SUB/IDX, SUP", Type.small, t.muted) }
+        }
     }
     DelayRow("Subtitle delay", pc.spuDelay) { pc.setSpuDelayMs(it) }
 }
@@ -713,7 +730,7 @@ private fun MorePanel(onPanel: (Panel) -> Unit) {
     val t = LocalTokens.current
     PanelTitle("More")
     @Composable fun row(icon: ImageVector, title: String, value: String, p: Panel) =
-        RowItem(icon, title, trailing = { Row(verticalAlignment = Alignment.CenterVertically) { T(value, Type.small, t.muted); Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = t.faint) } }) { onPanel(p) }
+        RowItem(icon, title, trailing = { val tt = LocalTokens.current; Row(verticalAlignment = Alignment.CenterVertically) { T(value, Type.small, tt.muted); Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = tt.faint) } }) { onPanel(p) }
     Group {
         row(Icons.Rounded.Speed, "Playback speed", if (pc.rate == 1f) "Normal" else "${pc.rate}×", Panel.Speed); GroupDivider()
         row(Icons.Rounded.AspectRatio, "Zoom & aspect", zoomLabel(pc.scale), Panel.Zoom); GroupDivider()
@@ -729,8 +746,8 @@ private fun SpeedPanel() {
     val t = LocalTokens.current
     PanelTitle("Playback speed")
     T(if (pc.rate == 1f) "Normal" else "%.2f×".format(pc.rate), Type.hero, t.accentText)
-    Slider(pc.rate, { pc.changeRate((it * 20).roundToInt() / 20f) }, valueRange = .25f..4f,
-        colors = SliderDefaults.colors(thumbColor = t.accent, activeTrackColor = t.accent, inactiveTrackColor = t.row))
+    BeadSlider(pc.rate, { pc.changeRate((it * 20).roundToInt() / 20f) }, .25f..4f, step = .05f,
+        bubble = if (pc.rate == 1f) "1×" else "%.2f×".format(pc.rate), desc = "Playback speed", modifier = Modifier.padding(vertical = Space.s))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         listOf(.5f, .75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f).forEach { r -> Chip(if (r == 1f) "Normal" else "${r}×", pc.rate == r) { pc.changeRate(r) } }
     }

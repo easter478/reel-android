@@ -1,18 +1,22 @@
-# Reel — video player for Android phones and Android TV
+# Reel IPTV — video and IPTV player for Android phones and Android TV
 
 Reel is a modern video player for Android. It uses libVLC, so it plays almost any codec or container: 4K HDR, AV1, HEVC 10-bit, TrueHD/DTS tracks, and the subtitle formats you'd expect. It can stream straight from your NAS or PC over SMB, NFS, WebDAV or DLNA, and it opens M3U playlists (IPTV lists too) with groups, logos, search and a TV guide.
 
-Since 1.6.0 it also runs on **Android TV, Google TV and Fire TV**, and the remote does everything. Since 1.7.0 you can also use your **phone as a remote**: scan a QR code on the TV to add playlists and pick channels from your phone's browser.
+Since 1.6.0 it also runs on **Android TV, Google TV and Fire TV**, and the remote does everything. Since 1.7.0 you can also use your **phone as a remote**: scan a QR code on the TV to add playlists and pick channels from your phone's browser. Since 1.7.4 the TV version is IPTV only, with three live TV layouts and logo Favourites. Since 1.7.5 the selected item is a clear white spotlight, Favourites has its own TV guide, and the app updates itself from this GitHub page.
 
 Reel comes with no channels or content. It plays your own files, shares and playlists.
 
 <p>
-  <img src="docs/screenshots/tv-launcher.png" width="49%" alt="Reel in the Android TV apps row">
-  <img src="docs/screenshots/tv-player.png" width="49%" alt="The player on a TV, with Play/Pause selected">
+  <img src="docs/screenshots/tv-favourites.png" width="49%" alt="Favourites on a TV: channel logos, the mini player and the TV guide">
+  <img src="docs/screenshots/tv-live-split.png" width="49%" alt="Live TV, Split guide layout: channel list, mini player and guide">
 </p>
 <p>
-  <img src="docs/screenshots/tv-menu.png" width="49%" alt="The More panel opened with the remote's menu key">
-  <img src="docs/screenshots/tv-addserver.png" width="49%" alt="Adding a network share on a TV">
+  <img src="docs/screenshots/tv-live-grid.png" width="49%" alt="Live TV, Logo grid layout: categories, channel logos, mini player and guide">
+  <img src="docs/screenshots/tv-live-timeline.png" width="49%" alt="Live TV, Guide timeline layout: programme details and a TV guide grid">
+</p>
+<p>
+  <img src="docs/screenshots/tv-player.png" width="49%" alt="The player on a TV, with a button selected">
+  <img src="docs/screenshots/tv-updates.png" width="49%" alt="Settings, About: check for updates from GitHub">
 </p>
 
 ## Features
@@ -37,6 +41,38 @@ Typing a long playlist link or an IPTV login with a TV remote is slow. Instead:
 
 The QR code holds a private pairing key, so only phones that scanned it can use the page. **New code** on the TV unpairs every phone. You can turn the phone remote off on the same screen. It's on by default on TVs, and off on phones and tablets until you open the QR screen. Reel needs to be open on the TV to start playback (Android doesn't let apps open a player from the background).
 
+<p>
+  <img src="docs/screenshots/tv-phone-remote.png" width="49%" alt="The QR code on the TV">
+</p>
+<p>
+  <img src="docs/screenshots/phone-remote.jpg" width="24%" alt="Phone page: remote controls">
+  <img src="docs/screenshots/phone-channels.jpg" width="24%" alt="Phone page: pick a channel">
+  <img src="docs/screenshots/phone-add.jpg" width="24%" alt="Phone page: add a playlist">
+</p>
+
+## On a TV: IPTV only
+
+On Android TV and Fire TV the app shows just three tabs: **Favourites**, **Playlists** and **Settings** (only IPTV and playback settings; no folders, network shares or swipe gestures).
+
+- **Live TV** has three layouts. Pick one in **Settings → Live TV → Layout**:
+  - **Split guide**: channel list on the left, the mini player top-right, the TV guide (now, next, later) bottom-right.
+  - **Logo grid**: categories down the left, big channel logos in the middle, mini player and guide on the right.
+  - **Guide timeline**: programme details and mini player on top, a two-hour TV guide grid below.
+- The mini player follows the channel you select after a short pause. **OK** opens that channel full screen straight away (same stream, no reload). **Back** returns to the list on the same channel.
+- **Hold OK** on a channel to add it to (or remove it from) **Favourites**, which shows each channel's logo. OK on a favourite plays it; Up/Down in the player then flips through your favourites.
+- Turn the mini player off with **Settings → Live TV → Preview while browsing** if your IPTV service allows only one connection.
+- **Favourites** has its own mini player and TV guide for the selected channel, plus a "Coming up on your favourites" strip.
+- The selected item is easy to spot from the sofa: it turns solid white with dark text. TVs start in the Dark theme, and the Adult 18+ tab is off until you turn it on in Settings.
+
+<p>
+  <img src="docs/screenshots/tv-launcher.png" width="49%" alt="Reel IPTV in the Android TV apps row">
+  <img src="docs/screenshots/tv-settings.png" width="49%" alt="TV Settings with the Layout row selected">
+</p>
+
+### Updates
+
+**Settings → About → Check for updates** looks at the newest release on this GitHub page, downloads its APK and hands it to Android's installer, which asks you to confirm. Your playlists, favourites and settings stay. The first time, Android asks you to allow Reel IPTV to install apps (on Fire TV: Settings → My Fire TV → Developer options → Install unknown apps). Turn on **Tell me when there's a new version** to have it check once a day.
+
 ## Using it with a TV remote
 
 | Where | Key | What it does |
@@ -54,6 +90,7 @@ The QR code holds a private pairing key, so only phones that scanned it can use 
 | Player | Channel up / down | Next / previous channel |
 | Player | Menu | Opens the More panel (speed, zoom, sleep timer, file info) |
 | Player | Captions / Subtitles | Opens the subtitles panel |
+| Live TV list | OK / hold OK | Full screen / add to Favourites |
 | Playlist preview | OK on a film | Starts the preview. OK again on Full screen fills the screen without restarting the video |
 
 ## Install
@@ -84,7 +121,7 @@ Download `Reel-<version>.apk` from the [Releases](../../releases) page.
 adb install -r Reel-1.7.0.apk
 ```
 
-The APK holds both 64-bit (arm64-v8a) and 32-bit (armeabi-v7a) code, so it installs on older TVs and Fire TV sticks too. Android 10 or newer is needed.
+The APK holds both 64-bit (arm64-v8a) and 32-bit (armeabi-v7a) code, so it installs on older TVs and Fire TV sticks too. Android 9 or newer is needed, so Fire OS 7 devices (Fire TV Cube, Fire TV Stick 4K) work too.
 
 ## Build it yourself
 
@@ -107,4 +144,4 @@ The APK is written to `app/build/outputs/apk/release/`. Without the project's ow
 
 ## Privacy
 
-Reel has no accounts, ads or analytics. Server logins and playlists stay on your device, encrypted with the Android Keystore. Reel only talks to the servers and playlist links you add. The phone remote page is only reachable on your own network and only with the pairing key from the QR code; links and logins you type there go straight to the TV, which stores them encrypted.
+Reel has no accounts, ads or analytics. Server logins and playlists stay on your device, encrypted with the Android Keystore. Reel only talks to the servers and playlist links you add, and to GitHub when you check for updates (only the public release list is read). The phone remote page is only reachable on your own network and only with the pairing key from the QR code; links and logins you type there go straight to the TV, which stores them encrypted.

@@ -115,16 +115,16 @@ private fun ServerRow(s: Server, onEdit: () -> Unit, onOpen: () -> Unit) {
             trailing = { IconBtn(Icons.Rounded.MoreVert, "Server options", tint = t.muted) { menu = true } }, onClick = onOpen)
         DropdownMenu(menu, { menu = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.md),
             border = androidx.compose.foundation.BorderStroke(1.dp, t.hairline), modifier = Modifier.align(Alignment.CenterEnd)) {
-            DropdownMenuItem({ T("Edit") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = t.muted) }, onClick = { menu = false; onEdit() })
-            DropdownMenuItem({ T("Remove", color = t.bad) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = t.bad) }, onClick = { menu = false; confirm = true })
+            MenuItem({ T("Edit") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = LocalTokens.current.muted) }, onClick = { menu = false; onEdit() })
+            MenuItem({ T("Remove", color = LocalTokens.current.bad) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = LocalTokens.current.bad) }, onClick = { menu = false; confirm = true })
         }
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.xl),
         title = { T("Remove ${s.name}?", Type.title) },
         text = { T("Its saved login is deleted from this phone. Files on the server are not touched.", Type.small, t.muted) },
-        confirmButton = { TextButton({ Servers.remove(s.id); confirm = false }) { T("Remove", Type.bodyStrong, t.bad) } },
-        dismissButton = { TextButton({ confirm = false }) { T("Cancel", Type.bodyStrong, t.muted) } },
+        confirmButton = { DialogButton({ Servers.remove(s.id); confirm = false }) { T("Remove", Type.bodyStrong, LocalTokens.current.bad) } },
+        dismissButton = { DialogButton({ confirm = false }) { T("Cancel", Type.bodyStrong, LocalTokens.current.muted) } },
     )
 }
 

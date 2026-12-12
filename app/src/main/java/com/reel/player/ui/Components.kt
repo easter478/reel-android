@@ -55,16 +55,21 @@ fun T(text: String, style: androidx.compose.ui.text.TextStyle = Type.body, color
 /** 44dp round icon button with a press scale. */
 @Composable
 fun IconBtn(icon: ImageVector, label: String, modifier: Modifier = Modifier, tint: Color = LocalTokens.current.text, size: Dp = 44.dp, filled: Boolean = false, onClick: () -> Unit) {
-    val t = LocalTokens.current
+    val base = LocalTokens.current
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val s by animateFloatAsState(if (pressed) .9f else 1f, androidx.compose.animation.core.tween(Motion.press), label = "press")
-    Box(
-        modifier.size(size).scale(s).clip(CircleShape)
-            .then(if (filled) Modifier.background(t.row) else Modifier)
-            .clickable(interactionSource = src, indication = if (Tv.on) androidx.compose.foundation.LocalIndication.current else null, role = Role.Button, onClickLabel = label, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(size * .5f)) }
+    Spot(src) {
+        val t = LocalTokens.current
+        // selected on a TV: dark icon on the white spotlight (accent icons keep a darker accent)
+        val ink = if (LocalSpotOn.current) (if (tint == base.accentText || tint == base.accent) t.accentText else t.text) else tint
+        Box(
+            modifier.size(size).scale(s).clip(CircleShape)
+                .then(if (filled) Modifier.background(t.row) else Modifier)
+                .clickable(interactionSource = src, indication = if (Tv.on) spot() else null, role = Role.Button, onClickLabel = label, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, contentDescription = label, tint = ink, modifier = Modifier.size(size * .5f)) }
+    }
 }
 
 @Composable
@@ -83,18 +88,21 @@ fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? 
 
 @Composable
 fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null, actionLabel: String? = null, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    Spot(src) {
     val t = LocalTokens.current
     Row(
         modifier.minimumInteractiveComponentSize().height(36.dp).clip(RoundedCornerShape(Radius.pill))
             .background(if (selected) t.accent else t.row)
             .then(if (selected) Modifier else Modifier.border(1.dp, t.hairline, RoundedCornerShape(Radius.pill)))
             .semantics { this.selected = selected }
-            .clickable(interactionSource = null, indication = if (Tv.on && selected) remember(t.onAccent) { FocusGlow(t.onAccent) } else androidx.compose.foundation.LocalIndication.current,
-                onClickLabel = actionLabel, role = Role.Tab, onClick = onClick).padding(horizontal = Space.m),
+            .clickable(interactionSource = src, indication = spot(), onClickLabel = actionLabel, role = Role.Tab, onClick = onClick).padding(horizontal = Space.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let { Icon(it, null, tint = if (selected) t.onAccent else t.muted, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(Space.s)) }
-        T(text, Type.caption, if (selected) t.onAccent else t.text, maxLines = 1)
+        T(text, if (selected && LocalSpotOn.current) Type.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) else Type.caption,
+            if (selected) t.onAccent else t.text, maxLines = 1)
+    }
     }
 }
 
@@ -104,11 +112,15 @@ fun <E> Segmented(options: List<E>, selected: E, label: (E) -> String, modifier:
     Row(modifier.clip(RoundedCornerShape(Radius.pill)).background(t.row).padding(3.dp)) {
         options.forEach { o ->
             val on = o == selected
-            Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(Radius.pill))
-                .background(if (on) t.segmentOn else Color.Transparent)
-                .semantics { this.selected = on }
-                .clickable(role = Role.Tab) { onSelect(o) }, contentAlignment = Alignment.Center) {
-                T(label(o), Type.caption, if (on) t.text else t.muted, maxLines = 1)
+            val src = remember { MutableInteractionSource() }
+            Spot(src) {
+                val st = LocalTokens.current
+                Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(Radius.pill))
+                    .background(if (on) st.segmentOn else Color.Transparent)
+                    .semantics { this.selected = on }
+                    .clickable(interactionSource = src, indication = spot(), role = Role.Tab) { onSelect(o) }, contentAlignment = Alignment.Center) {
+                    T(label(o), Type.caption, if (on) st.text else st.muted, maxLines = 1)
+                }
             }
         }
     }
@@ -126,25 +138,59 @@ fun GroupDivider() = HorizontalDivider(Modifier.padding(start = 56.dp), thicknes
 
 @Composable
 fun RowItem(icon: ImageVector?, title: String, subtitle: String? = null, trailing: @Composable (() -> Unit)? = null, onClick: (() -> Unit)? = null) {
-    val t = LocalTokens.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-        .padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) { Icon(icon, null, tint = t.muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(Space.l)) }
-        Column(Modifier.weight(1f)) {
-            T(title, Type.bodyStrong, maxLines = 2)
-            subtitle?.let { T(it, Type.small, t.muted, maxLines = 3) }
+    val src = remember { MutableInteractionSource() }
+    Spot(src) {
+        val t = LocalTokens.current
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = src, indication = spot(radius = 14.dp, inset = 4.dp), onClick = onClick) else Modifier)
+            .padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) { Icon(icon, null, tint = t.muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(Space.l)) }
+            Column(Modifier.weight(1f)) {
+                T(title, Type.bodyStrong, maxLines = 2)
+                subtitle?.let { T(it, Type.small, t.muted, maxLines = 3) }
+            }
+            trailing?.let { Spacer(Modifier.width(Space.s)); it() }
         }
-        trailing?.let { Spacer(Modifier.width(Space.s)); it() }
     }
 }
 
 @Composable
 fun ToggleRow(icon: ImageVector, title: String, subtitle: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
-    val t = LocalTokens.current
     RowItem(icon, title, subtitle, trailing = {
+        val t = LocalTokens.current // inside the row, so it follows the TV spotlight
         Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = t.accent, checkedThumbColor = t.onAccent,
             uncheckedTrackColor = t.row, uncheckedBorderColor = t.hairline, uncheckedThumbColor = t.muted))
     }) { onChange(!checked) }
+}
+
+/** A dialog's text button: on a TV the selected one gets the white spotlight with dark text. */
+@Composable
+fun DialogButton(onClick: () -> Unit, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    Spot(src) {
+        Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(Radius.pill))
+            .clickable(interactionSource = src, indication = spot(radius = Radius.pill), enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+}
+
+/** A themed menu entry: on a TV the selected one gets the white spotlight with dark text, like every other item. */
+@Composable
+fun MenuItem(text: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier,
+             leadingIcon: (@Composable () -> Unit)? = null, trailingIcon: (@Composable () -> Unit)? = null) {
+    val src = remember { MutableInteractionSource() }
+    Spot(src) {
+        // own row instead of Material's DropdownMenuItem, which always draws a ripple and ignores the spotlight
+        Row(modifier.fillMaxWidth().widthIn(min = 160.dp).heightIn(min = 48.dp).padding(horizontal = 4.dp).clip(RoundedCornerShape(Radius.sm))
+            .clickable(interactionSource = src, indication = spot(radius = Radius.sm), role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = Space.m), verticalAlignment = Alignment.CenterVertically) {
+            if (leadingIcon != null) { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { leadingIcon() }; Spacer(Modifier.width(Space.m)) }
+            Box(Modifier.weight(1f, fill = false)) {
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides LocalTokens.current.text) { text() }
+            }
+            if (trailingIcon != null) { Spacer(Modifier.width(Space.m)); Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { trailingIcon() } }
+        }
+    }
 }
 
 /** A row that opens a small themed menu of choices. */
@@ -153,12 +199,12 @@ fun <E> ChoiceRow(icon: ImageVector, title: String, options: List<E>, selected: 
     val t = LocalTokens.current
     var open by remember { mutableStateOf(false) }
     Box {
-        RowItem(icon, title, hint?.invoke(selected), trailing = { T(label(selected), Type.small, t.accentText, maxLines = 1) }) { open = true }
+        RowItem(icon, title, hint?.invoke(selected), trailing = { T(label(selected), Type.small, LocalTokens.current.accentText, maxLines = 1) }) { open = true }
         DropdownMenu(open, { open = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.md),
             border = androidx.compose.foundation.BorderStroke(1.dp, t.hairline), modifier = Modifier.align(Alignment.CenterEnd)) {
             options.forEach { o ->
-                DropdownMenuItem(text = { T(label(o), Type.body, if (o == selected) t.accentText else t.text) },
-                    trailingIcon = { if (o == selected) Icon(Icons.Rounded.Check, null, tint = t.accentText) },
+                MenuItem(text = { T(label(o), Type.body, if (o == selected) LocalTokens.current.accentText else LocalTokens.current.text) },
+                    trailingIcon = { if (o == selected) Icon(Icons.Rounded.Check, null, tint = LocalTokens.current.accentText) },
                     onClick = { onSelect(o); open = false })
             }
         }
@@ -167,25 +213,29 @@ fun <E> ChoiceRow(icon: ImageVector, title: String, options: List<E>, selected: 
 
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    Spot(src) {
     val t = LocalTokens.current
     Row(modifier.height(48.dp).clip(RoundedCornerShape(Radius.pill)).background(if (enabled) t.accent else t.row)
-        // TV: an accent ring would vanish on the accent fill, so the selection ring uses the button's text colour
-        .clickable(interactionSource = null, indication = if (Tv.on) remember(t.onAccent) { FocusGlow(t.onAccent) } else androidx.compose.foundation.LocalIndication.current,
-            enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.xl),
+        .clickable(interactionSource = src, indication = spot(), enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.xl),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         icon?.let { Icon(it, null, tint = if (enabled) t.onAccent else t.faint, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(Space.s)) }
         T(text, Type.bodyStrong, if (enabled) t.onAccent else t.faint, maxLines = 1)
+    }
     }
 }
 
 @Composable
 fun SecondaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    Spot(src) {
     val t = LocalTokens.current
     Row(modifier.height(48.dp).clip(RoundedCornerShape(Radius.pill)).background(t.row).border(1.dp, t.hairline, RoundedCornerShape(Radius.pill))
-        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.xl),
+        .clickable(interactionSource = src, indication = spot(), role = Role.Button, onClick = onClick).padding(horizontal = Space.xl),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         icon?.let { Icon(it, null, tint = t.text, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(Space.s)) }
         T(text, Type.bodyStrong, maxLines = 1)
+    }
     }
 }
 
@@ -378,7 +428,7 @@ fun PromptHost() {
                     }
                 },
                 confirmButton = {
-                    TextButton({
+                    DialogButton({
                         val ctx = Engine.loginContext
                         if (remember && ctx != null && user.isNotEmpty()) {
                             val existing = Servers.list.firstOrNull { it.proto == ctx.first && it.host.equals(ctx.second, true) }
@@ -386,9 +436,9 @@ fun PromptHost() {
                                 .copy(user = user, sealedPassword = com.reel.player.data.SecretBox.seal(pass)))
                         }
                         p.dialog.postLogin(user, pass, false); Engine.prompt = null
-                    }) { T("Sign in", Type.bodyStrong, t.accentText) }
+                    }) { T("Sign in", Type.bodyStrong, LocalTokens.current.accentText) }
                 },
-                dismissButton = { TextButton({ p.dialog.dismiss(); Engine.prompt = null }) { T("Cancel", Type.bodyStrong, t.muted) } },
+                dismissButton = { DialogButton({ p.dialog.dismiss(); Engine.prompt = null }) { T("Cancel", Type.bodyStrong, LocalTokens.current.muted) } },
             )
         }
         is VlcPrompt.Question -> AlertDialog(
@@ -398,11 +448,11 @@ fun PromptHost() {
             text = { T(p.text, Type.small, t.muted) },
             confirmButton = {
                 Row {
-                    p.a2?.let { TextButton({ p.dialog.postAction(2); Engine.prompt = null }) { T(it, Type.bodyStrong, t.muted) } }
-                    p.a1?.let { TextButton({ p.dialog.postAction(1); Engine.prompt = null }) { T(it, Type.bodyStrong, t.accentText) } }
+                    p.a2?.let { DialogButton({ p.dialog.postAction(2); Engine.prompt = null }) { T(it, Type.bodyStrong, LocalTokens.current.muted) } }
+                    p.a1?.let { DialogButton({ p.dialog.postAction(1); Engine.prompt = null }) { T(it, Type.bodyStrong, LocalTokens.current.accentText) } }
                 }
             },
-            dismissButton = { p.cancel?.let { TextButton({ p.dialog.dismiss(); Engine.prompt = null }) { T(it, Type.bodyStrong, t.muted) } } },
+            dismissButton = { p.cancel?.let { DialogButton({ p.dialog.dismiss(); Engine.prompt = null }) { T(it, Type.bodyStrong, LocalTokens.current.muted) } } },
         )
         is VlcPrompt.Error -> AlertDialog(
             onDismissRequest = { Engine.prompt = null },
@@ -410,7 +460,7 @@ fun PromptHost() {
             icon = { Icon(Icons.Rounded.ErrorOutline, null, tint = t.bad) },
             title = { T(p.title, Type.title) },
             text = { T(p.text, Type.small, t.muted) },
-            confirmButton = { TextButton({ Engine.prompt = null }) { T("OK", Type.bodyStrong, t.accentText) } },
+            confirmButton = { DialogButton({ Engine.prompt = null }) { T("OK", Type.bodyStrong, LocalTokens.current.accentText) } },
         )
     }
 }
