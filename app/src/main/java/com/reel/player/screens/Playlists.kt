@@ -100,6 +100,7 @@ private fun PlaylistCard(p: SavedPlaylist, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val reading = Playlists.readingId == p.id
     val spotSrc = remember { MutableInteractionSource() }
@@ -150,11 +151,13 @@ private fun PlaylistCard(p: SavedPlaylist, onOpen: () -> Unit) {
                     busy = false
                 }
             })
+            MenuItem({ T("Check validity") }, leadingIcon = { Icon(Icons.Rounded.FactCheck, null, tint = LocalTokens.current.muted) }, onClick = { menu = false; checking = true })
             MenuItem({ T("Rename") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = LocalTokens.current.muted) }, onClick = { menu = false; renaming = true })
             MenuItem({ T("Remove", color = LocalTokens.current.bad) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = LocalTokens.current.bad) }, onClick = { menu = false; confirm = true })
         }
     }
     }
+    if (checking) ValidityDialog(listOf(p)) { checking = false }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.xl),
         title = { T("Remove ${p.name}?", Type.title) },

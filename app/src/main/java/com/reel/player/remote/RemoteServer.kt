@@ -93,7 +93,9 @@ object RemoteServer {
     @Synchronized fun start() {
         if (socket != null) { refreshUrl(); return }
         key = loadKey()
-        val s = (FIRST_PORT until FIRST_PORT + 20).firstNotNullOfOrNull { p -> runCatching { ServerSocket(p, 16) }.getOrNull() } ?: return
+        val s = (FIRST_PORT until FIRST_PORT + 20).firstNotNullOfOrNull { p -> runCatching { ServerSocket(p, 16) }.getOrNull() }
+            ?: run { com.reel.player.data.AppLog.e("Phone remote", "Couldn't start: ports $FIRST_PORT–${FIRST_PORT + 19} are all in use"); return }
+        com.reel.player.data.AppLog.i("Phone remote", "Started on port ${s.localPort}")
         socket = s
         val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope = it }
         running = true

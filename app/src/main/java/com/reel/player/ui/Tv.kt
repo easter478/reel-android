@@ -71,16 +71,19 @@ class FocusGlow(private val ring: Color) : IndicationNodeFactory {
  * and icons turn dark while it is selected. [radius] null = round for small square items, a pill for short ones,
  * 16 dp corners otherwise; [inset] keeps the fill off the edges of rows sitting inside a group.
  */
-class SpotGlow(private val radius: androidx.compose.ui.unit.Dp? = null, private val inset: androidx.compose.ui.unit.Dp = 0.dp) : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = GlowNode(interactionSource, SpotFill, radius, inset, solid = true)
-    override fun equals(other: Any?) = other is SpotGlow && other.radius == radius && other.inset == inset
-    override fun hashCode() = 31 * radius.hashCode() + inset.hashCode()
+class SpotGlow(private val radius: androidx.compose.ui.unit.Dp? = null, private val inset: androidx.compose.ui.unit.Dp = 0.dp, private val dark: Boolean = true) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode =
+        GlowNode(interactionSource, if (dark) SpotFill else SpotFillLight, radius, inset, solid = true, pressedFill = if (dark) Color(0xFFDADADF) else Color(0xFF34343C))
+    override fun equals(other: Any?) = other is SpotGlow && other.radius == radius && other.inset == inset && other.dark == dark
+    override fun hashCode() = 31 * (31 * radius.hashCode() + inset.hashCode()) + dark.hashCode()
 }
 
+/** Dark theme: a white spotlight. Light theme: a near-black one, so it still stands out on light cards. */
 val SpotFill = Color(0xFFF5F5F7)
+val SpotFillLight = Color(0xFF1C1C22)
 
 private class GlowNode(private val source: InteractionSource, private val fill: Color, private val radius: androidx.compose.ui.unit.Dp?,
-                       private val inset: androidx.compose.ui.unit.Dp, private val solid: Boolean) : Modifier.Node(), DrawModifierNode {
+                       private val inset: androidx.compose.ui.unit.Dp, private val solid: Boolean, private val pressedFill: Color = Color(0xFFDADADF)) : Modifier.Node(), DrawModifierNode {
     private var focused = false
     private var pressed = false
 
@@ -110,7 +113,7 @@ private class GlowNode(private val source: InteractionSource, private val fill: 
             else -> 16.dp.toPx()
         }
         val c = when {
-            focused && solid -> if (pressed) Color(0xFFDADADF) else fill
+            focused && solid -> if (pressed) pressedFill else fill
             focused -> if (pressed) fill.copy(.28f) else fill
             else -> Color.White.copy(.12f)
         }
@@ -120,8 +123,14 @@ private class GlowNode(private val source: InteractionSource, private val fill: 
     }
 }
 
-/** Dark-on-white colours for the content of a selected [Spot] item. */
+/** Colours for the content of a selected [Spot] item: dark on the white spotlight, or (light theme) white on the dark one. */
 fun spotTokens(base: Tokens): Tokens {
+    if (!base.dark) {
+        val w = Color(0xFFF5F5F7)
+        return base.copy(dark = true, text = w, muted = w.copy(.72f), faint = w.copy(.46f), onAccent = Color.White, accentText = Color(0xFFFB7185),
+            accentSoft = Color(0xFFFB7185).copy(.22f), glassTint = w.copy(.06f), chromeTint = w.copy(.06f), row = w.copy(.10f),
+            segmentOn = w.copy(.16f), hairline = w.copy(.12f), textShadow = Color.Transparent)
+    }
     val ink = Color(0xFF0E0E12)
     return base.copy(dark = false, text = ink, muted = ink.copy(.68f), faint = ink.copy(.42f), onAccent = ink, accentText = Color(0xFFBE123C),
         accentSoft = Color(0xFFE11D48).copy(.14f), glassTint = ink.copy(.04f), chromeTint = ink.copy(.04f), row = ink.copy(.07f),
@@ -136,9 +145,13 @@ fun spotTokens(base: Tokens): Tokens {
 fun Spot(source: InteractionSource, content: @androidx.compose.runtime.Composable () -> Unit) {
     val base = LocalTokens.current
     val focused = if (Tv.on) source.collectIsFocusedAsState().value else false
+    val themeDark = LocalThemeDark.current ?: base.dark
     val t = if (focused) androidx.compose.runtime.remember(base) { spotTokens(base) } else base
-    androidx.compose.runtime.CompositionLocalProvider(LocalTokens provides t, LocalSpotOn provides focused, content = content)
+    androidx.compose.runtime.CompositionLocalProvider(LocalTokens provides t, LocalSpotOn provides focused, LocalThemeDark provides themeDark, content = content)
 }
+
+/** The app theme's dark flag, kept from outside the nearest [Spot] (whose own colours flip while selected). */
+val LocalThemeDark = androidx.compose.runtime.staticCompositionLocalOf<Boolean?> { null }
 
 /** True inside a [Spot] item that is selected right now. */
 val LocalSpotOn = androidx.compose.runtime.staticCompositionLocalOf { false }
@@ -146,7 +159,10 @@ val LocalSpotOn = androidx.compose.runtime.staticCompositionLocalOf { false }
 /** The indication for a [Spot] item's clickable: the white spotlight on a TV, the normal one elsewhere. */
 @androidx.compose.runtime.Composable
 fun spot(radius: androidx.compose.ui.unit.Dp? = null, inset: androidx.compose.ui.unit.Dp = 0.dp): androidx.compose.foundation.Indication =
-    if (Tv.on) androidx.compose.runtime.remember(radius, inset) { SpotGlow(radius, inset) } else androidx.compose.foundation.LocalIndication.current
+    if (Tv.on) {
+        val dark = LocalThemeDark.current ?: LocalTokens.current.dark
+        androidx.compose.runtime.remember(radius, inset, dark) { SpotGlow(radius, inset, dark) }
+    } else androidx.compose.foundation.LocalIndication.current
 
 /**
  * TV remote: a text box only brings up the on-screen keyboard after OK is pressed on it, so moving the selection

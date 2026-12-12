@@ -86,9 +86,10 @@ object Updater {
         Prefs.lastUpdateCheck = System.currentTimeMillis()
         return try {
             val r = latest()
-            if (newer(r.version, BuildConfig.VERSION_NAME)) { state = State.Available(r); r }
-            else { if (!quiet) state = State.UpToDate; null }
+            if (newer(r.version, BuildConfig.VERSION_NAME)) { state = State.Available(r); AppLog.i("Updates", "Version ${r.version} is available (you have ${BuildConfig.VERSION_NAME})"); r }
+            else { if (!quiet) state = State.UpToDate; AppLog.i("Updates", "Checked GitHub: ${BuildConfig.VERSION_NAME} is the newest"); null }
         } catch (e: Exception) {
+            AppLog.w("Updates", "Couldn't check GitHub: ${e.message ?: e.javaClass.simpleName}")
             if (!quiet) state = State.Failed(e.message ?: "Couldn't reach GitHub. Check the internet connection.")
             null
         }
@@ -125,8 +126,9 @@ object Updater {
         val file = try {
             download(app, r)
         } catch (e: Exception) {
-            state = State.Failed("The download stopped: ${e.message ?: "network error"}. Try again."); return
+            state = State.Failed("The download stopped: ${e.message ?: "network error"}. Try again."); AppLog.e("Updates", "Download of ${r.version} stopped: ${e.message}"); return
         }
+        AppLog.i("Updates", "Downloaded ${r.version}; handing it to Android's installer")
         state = State.Installing
         try {
             withContext(Dispatchers.IO) { commit(app, file) }
@@ -188,9 +190,9 @@ object Updater {
                         confirm?.let { runCatching { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                     }
                     PackageInstaller.STATUS_SUCCESS -> state = State.Idle
-                    PackageInstaller.STATUS_FAILURE_ABORTED -> state = State.Failed("The update was cancelled.")
-                    else -> state = State.Failed("Android couldn't install the update: " +
-                        (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "unknown error"))
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> { state = State.Failed("The update was cancelled."); AppLog.w("Updates", "The update was cancelled") }
+                    else -> { state = State.Failed("Android couldn't install the update: " + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "unknown error"))
+                        AppLog.e("Updates", "Android refused the update: ${i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "unknown error"}") }
                 }
             }
         }

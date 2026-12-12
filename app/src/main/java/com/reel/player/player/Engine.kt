@@ -53,7 +53,9 @@ object Engine {
             if (BuildConfig.DEBUG) "-vv" else "-q",
         )
         val created = LibVLC(ctx.applicationContext, opts)
-        created.setUserAgent("Reel", "Reel/${BuildConfig.VERSION_NAME}")
+        // IPTV servers often only let known players in (an unknown name gets "401 Unauthorized"): present as VLC,
+        // the same as the playlist and TV guide downloads. Kodi-style "|User-Agent=" in a playlist still wins per item.
+        created.setUserAgent("VLC media player", "VLC/3.0.21 LibVLC/3.0.21")
         Dialog.setCallbacks(created, callbacks)
         vlc = created; signature = sig
         return created

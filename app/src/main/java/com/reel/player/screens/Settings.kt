@@ -28,6 +28,8 @@ fun SettingsScreen() {
     var clear by remember { mutableStateOf(false) }
     var phone by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    var logs by remember { mutableStateOf(false) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val up = Updater.state
@@ -121,6 +123,21 @@ fun SettingsScreen() {
                 if (Prefs.remoteOn) "On · scan the QR code to add playlists and pick channels from a phone" else "Off · add playlists and pick channels from a phone on the same Wi-Fi") { phone = true }
         }
 
+        SectionLabel("Problems")
+        Group {
+            if (Playlists.list.isNotEmpty()) {
+                RowItem(Icons.Rounded.FactCheck, "Check playlists", "Account status, expiry date, working channels and TV guide for each playlist") { checking = true }
+                GroupDivider()
+            }
+            val errs = AppLog.entries.count { it.level == AppLog.Level.Error }
+            val warns = AppLog.entries.count { it.level == AppLog.Level.Warn }
+            RowItem(Icons.Rounded.ReceiptLong, "Logs", when {
+                errs + warns == 0 -> "No failures recorded · what Reel did, newest first"
+                else -> listOfNotNull(errs.takeIf { it > 0 }?.let { if (it == 1) "1 failure" else "$it failures" }, warns.takeIf { it > 0 }?.let { if (it == 1) "1 warning" else "$it warnings" }).joinToString(" · ") +
+                    " · latest: " + (AppLog.entries.lastOrNull { it.level != AppLog.Level.Info }?.msg ?: "")
+            }, trailing = if (errs > 0) { { T("$errs", Type.bodyStrong, LocalTokens.current.bad) } } else null) { logs = true }
+        }
+
         SectionLabel("History")
         Group {
             RowItem(Icons.Rounded.DeleteSweep, "Clear watch history", if (tv) "Resume spots of films and episodes" else "${History.items.size} items · resume spots and Continue watching") { clear = true }
@@ -160,6 +177,8 @@ fun SettingsScreen() {
     }
 
     if (phone) com.reel.player.remote.PhoneRemoteDialog { phone = false }
+    if (checking) ValidityDialog(Playlists.list.toList(), onLogs = { checking = false; logs = true }) { checking = false }
+    if (logs) LogsDialog { logs = false }
     val avail = (up as? Updater.State.Available)?.r
     if (showNotes && avail != null) AlertDialog(
         onDismissRequest = { showNotes = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.xl),

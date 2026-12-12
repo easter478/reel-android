@@ -93,11 +93,14 @@ object Epg {
             if (wanted.isEmpty()) return@withLock
             status = "Updating the TV guide…"
             try {
-                val g = download(url, wanted) ?: return@withLock
+                val g = runCatching { download(url, wanted) }
+                    .onFailure { AppLog.w("TV guide", "Couldn't download the guide for \"${p.name}\" from ${AppLog.link(url)}: ${it.message ?: it.javaClass.simpleName}") }
+                    .getOrNull() ?: return@withLock
                 if (g.isNotEmpty()) {
                     guide = g; loadedFor = p.id; version++
                     runCatching { write(f, g) }
-                }
+                    AppLog.i("TV guide", "Updated the guide for \"${p.name}\": ${g.size} of ${wanted.size} channels")
+                } else AppLog.w("TV guide", "The guide for \"${p.name}\" has no programmes for its channels (${AppLog.link(url)})")
             } finally { status = null }
         }
     }
@@ -115,7 +118,7 @@ object Epg {
     private fun download(url: String, wanted: Set<String>): Map<String, Array<Prog>>? {
         val call = http.newCall(Request.Builder().url(url).header("User-Agent", "VLC/3.0.21 LibVLC/3.0.21").build())
         return call.execute().use { r ->
-            if (!r.isSuccessful) return null
+            if (!r.isSuccessful) error("the server answered ${r.code}")
             var inp: InputStream = BufferedInputStream(r.body.byteStream(), 1 shl 16)
             inp.mark(2); val b0 = inp.read(); val b1 = inp.read(); inp.reset()
             if (b0 == 0x1f && b1 == 0x8b) inp = BufferedInputStream(GZIPInputStream(inp, 1 shl 16), 1 shl 16)

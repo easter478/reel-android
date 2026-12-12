@@ -2,7 +2,7 @@
 
 Reel is a modern video player for Android. It uses libVLC, so it plays almost any codec or container: 4K HDR, AV1, HEVC 10-bit, TrueHD/DTS tracks, and the subtitle formats you'd expect. It can stream straight from your NAS or PC over SMB, NFS, WebDAV or DLNA, and it opens M3U playlists (IPTV lists too) with groups, logos, search and a TV guide.
 
-Since 1.6.0 it also runs on **Android TV, Google TV and Fire TV**, and the remote does everything. Since 1.7.0 you can also use your **phone as a remote**: scan a QR code on the TV to add playlists and pick channels from your phone's browser. Since 1.7.4 the TV version is IPTV only, with three live TV layouts and logo Favourites. Since 1.7.5 the selected item is a clear white spotlight, Favourites has its own TV guide, and the app updates itself from this GitHub page.
+Since 1.6.0 it also runs on **Android TV, Google TV and Fire TV**, and the remote does everything. Since 1.7.0 you can also use your **phone as a remote**: scan a QR code on the TV to add playlists and pick channels from your phone's browser. Since 1.7.4 the TV version is IPTV only, with three live TV layouts and logo Favourites. Since 1.7.5 the selected item is a clear spotlight, Favourites has its own TV guide, and the app updates itself from this GitHub page. Since 1.7.6 it can check whether your IPTV account and channels work, and keeps a log that marks failures.
 
 Reel comes with no channels or content. It plays your own files, shares and playlists.
 
@@ -62,12 +62,17 @@ On Android TV and Fire TV the app shows just three tabs: **Favourites**, **Playl
 - **Hold OK** on a channel to add it to (or remove it from) **Favourites**, which shows each channel's logo. OK on a favourite plays it; Up/Down in the player then flips through your favourites.
 - Turn the mini player off with **Settings → Live TV → Preview while browsing** if your IPTV service allows only one connection.
 - **Favourites** has its own mini player and TV guide for the selected channel, plus a "Coming up on your favourites" strip.
-- The selected item is easy to spot from the sofa: it turns solid white with dark text. TVs start in the Dark theme, and the Adult 18+ tab is off until you turn it on in Settings.
+- The selected item is easy to spot from the sofa: it turns solid white with dark text (dark with white text in the Light theme). TVs start in the Dark theme, and the Adult 18+ tab is off until you turn it on in Settings.
 
 <p>
   <img src="docs/screenshots/tv-launcher.png" width="49%" alt="Reel IPTV in the Android TV apps row">
   <img src="docs/screenshots/tv-settings.png" width="49%" alt="TV Settings with the Layout row selected">
 </p>
+
+### Check validity and logs
+
+- **Settings → Problems → Check playlists** (or **Check validity** in a playlist's menu) asks each playlist's IPTV server about the account: active or expired, the expiry date, connections in use and allowed, and whether it's a trial. It also checks that the link answers, tests a few channels, and counts how many channels have TV guide information. Green means fine, amber works with a warning, red is a failure.
+- **Settings → Problems → Logs** shows what Reel did, newest first: playlists added and updated, TV guide downloads, channels opened, reconnects, updates and crashes. Failures are marked red and warnings amber, with a count at the top. The log stays on the device; links show only the server, and logins are never written.
 
 ### Updates
 

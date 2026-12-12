@@ -584,7 +584,7 @@ object Playlists {
             val p = old?.copy(updated = System.currentTimeMillis(), name = name.ifBlank { old.name })
                 ?: SavedPlaylist(name = name.ifBlank { nameFromUrl(url) }, sealedSource = SecretBox.seal(url), isUrl = true)
             store(p, url, job) { tmp -> download(url, tmp, job) }
-        }.also { done(it) }
+        }.also { done(it); logResult("Added", name.ifBlank { nameFromUrl(url) }, url, it) }
     }
 
     /** Adds a playlist from a file (content:// or file://): it's copied, so it stays even if the file moves. */
@@ -596,14 +596,14 @@ object Playlists {
             store(p, if (uri.scheme == "file") uri.toString() else null, job) { tmp ->
                 ctx.contentResolver.openInputStream(uri)?.use { copy(it, tmp, -1, job, "Copying") } ?: error("Couldn't read this file.")
             }
-        }.also { done(it) }
+        }.also { done(it); logResult("Added", name, null, it) }
     }
 
     /** Downloads a link playlist again. */
     suspend fun refresh(p: SavedPlaylist): Result<SavedPlaylist> = withContext(Dispatchers.IO) {
         val job = coroutineContext.job
         runCatching { val url = p.source; store(p.copy(updated = System.currentTimeMillis()), url, job) { tmp -> download(url, tmp, job) } }
-            .also { done(it) }
+            .also { done(it); logResult("Updated", p.name, p.source, it) }
     }
 
     fun rename(id: String, name: String) {
@@ -623,7 +623,7 @@ object Playlists {
             readingId = p.id
             try { read(file(p.id), p.source.takeIf { p.isUrl }, p.name, coroutineContext.job).also { cached = p.id to it } }
             finally { readingId = null }
-        }.getOrNull() }.also { d ->
+        }.onFailure { if (it !is CancellationException) AppLog.e("Playlist", "Couldn't open \"${p.name}\": ${it.message ?: it.javaClass.simpleName}") }.getOrNull() }.also { d ->
             progress = null
             // lists saved by 1.2.0 or older have no breakdown yet: add it now that the list is read
             if (d != null && byId(p.id)?.stats == null) {
@@ -634,6 +634,11 @@ object Playlists {
                 }
             }
         }
+    }
+
+    private fun logResult(verb: String, name: String, url: String?, r: Result<SavedPlaylist>) {
+        r.onSuccess { AppLog.i("Playlist", "$verb \"${it.name}\": ${it.count} items${url?.let { u -> " from " + AppLog.link(u) } ?: ""}") }
+        r.onFailure { if (it !is CancellationException) AppLog.e("Playlist", "$verb \"$name\" failed${url?.let { u -> " (" + AppLog.link(u) + ")" } ?: ""}: ${it.message ?: it.javaClass.simpleName}") }
     }
 
     private fun done(r: Result<*>) {

@@ -13,6 +13,7 @@ class ReelApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         app = this
+        com.reel.player.data.AppLog.init(this)
         com.reel.player.ui.Tv.init(this)
         Prefs.init(this)
         Prefs.applyNightMode(this)

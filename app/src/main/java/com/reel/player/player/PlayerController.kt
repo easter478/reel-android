@@ -1,5 +1,6 @@
 package com.reel.player.player
 
+import com.reel.player.data.AppLog
 import com.reel.player.data.PlLibrary
 
 import android.content.BroadcastReceiver
@@ -241,7 +242,8 @@ object PlayerController {
                 server?.proto == Proto.WEBDAV -> Media(vlc, Uri.parse(WebDav.playUrl(item.uri, server)))
                 else -> Media(vlc, uri)
             }
-        }.getOrElse { error = "Couldn't open this file: ${it.message}"; return }
+        }.getOrElse { error = "Couldn't open this file: ${it.message}"; AppLog.e("Playback", "Couldn't open \"${item.title}\" (${AppLog.link(item.uri)}): ${it.message}"); return }
+        AppLog.i("Playback", "Opening \"${item.title}\"${if (item.live) " (live)" else ""} from ${AppLog.link(item.uri)}${if (softwareRetry) " with the software decoder" else ""}")
         Engine.applyLogin(media, item.uri, server)
         item.opts.forEach { media.addOption(it) }
         server?.let { Engine.loginContext = it.proto to it.host }
@@ -295,7 +297,8 @@ object PlayerController {
                 // a live channel that drops is usually a hiccup: reconnect (twice), never jump to the next channel
                 if (item?.live == true) {
                     softwareRetry = false
-                    if (liveRetries < 2) { liveRetries++; load(index) } else { playing = false; error = "This channel stopped sending. It may be offline right now." }
+                    if (liveRetries < 2) { liveRetries++; AppLog.w("Playback", "\"${item.title}\" stopped sending; reconnecting ($liveRetries of 2)"); load(index) }
+                    else { playing = false; error = "This channel stopped sending. It may be offline right now."; AppLog.e("Playback", "\"${item.title}\" stopped sending and didn't come back after 2 reconnects (${AppLog.link(item.uri)})") }
                     return
                 }
                 time = length; saveProgress(finished = true); softwareRetry = false
@@ -307,8 +310,10 @@ object PlayerController {
                 } else { playing = false; ended = true; updateSession() }
             }
             MediaPlayer.Event.EncounteredError -> {
-                if (!softwareRetry && Prefs.decoder != Decoder.Software) { softwareRetry = true; load(index) }
-                else { softwareRetry = false; playing = false; error = "Reel couldn't play this. The file may be damaged, or the share stopped answering." }
+                val item = current
+                if (!softwareRetry && Prefs.decoder != Decoder.Software) { softwareRetry = true; AppLog.w("Playback", "\"${item?.title}\" failed to start; trying again with the software decoder"); load(index) }
+                else { softwareRetry = false; playing = false; error = "Reel couldn't play this. The file may be damaged, or the share stopped answering."
+                    AppLog.e("Playback", "Couldn't play \"${item?.title}\" (${AppLog.link(item?.uri)}): the stream didn't answer or isn't a format Reel can read") }
             }
         }
     }
