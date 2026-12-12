@@ -1,0 +1,13 @@
+#EXTM3U x-tvg-url="http://127.0.0.1:8766/epg.xml"
+#EXTINF:-1 tvg-id="av1" tvg-logo="http://127.0.0.1:8766/logos/red.png" group-title="Movies",AV1 test movie, with comma
+http://127.0.0.1:8766/media/av1.webm
+#EXTINF:120 tvg-logo="http://127.0.0.1:8766/logos/blue.png" group-title="Movies",H264 5.1 (user agent)
+#EXTVLCOPT:http-user-agent=ReelTest/1.0
+http://127.0.0.1:8766/media/h264.mkv
+#EXTINF:-1 group-title="Music",FLAC relative link
+media/flac.flac
+#EXTINF:-1 group-title="Live",Mux test HLS
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8|Referer=https://example.org/
+#EXTGRP:Extras
+#EXTINF:-1,Plain group via EXTGRP
+http://127.0.0.1:8766/media/av1.webm

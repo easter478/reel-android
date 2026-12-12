@@ -1,0 +1,319 @@
+<title>Reel video layouts</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: a row of phone screens, one per layout, each with a "I like this" pick; the two current views come first for comparison. */
+:root {
+  --bg-top: #F2F2F7; --bg-bottom: #E5E5EA; --text: #1C1C1E; --muted: rgba(28,28,30,.68); --faint: rgba(28,28,30,.40);
+  --accent: #E11D48; --accent-text: #BE123C; --accent-soft: rgba(225,29,72,.12);
+  --row: rgba(28,28,30,.06); --hairline: rgba(28,28,30,.10); --glass: rgba(255,255,255,.58);
+  --glow-a: rgba(225,29,72,.10); --glow-b: rgba(99,102,241,.08);
+  --page: #ECECF1; --frame: #D9D9E0;
+  --font: "Inter", -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg-top: #1C1C1E; --bg-bottom: #0B0B0D; --text: #F5F5F7; --muted: rgba(245,245,247,.64); --faint: rgba(245,245,247,.40);
+  --accent-text: #FB7185; --accent-soft: rgba(225,29,72,.20); --row: rgba(255,255,255,.06); --hairline: rgba(255,255,255,.10);
+  --glass: rgba(255,255,255,.06); --glow-a: rgba(225,29,72,.16); --glow-b: rgba(99,102,241,.12); --page: #050506; --frame: #2A2A2E; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg-top: #1C1C1E; --bg-bottom: #0B0B0D; --text: #F5F5F7; --muted: rgba(245,245,247,.64); --faint: rgba(245,245,247,.40);
+  --accent-text: #FB7185; --accent-soft: rgba(225,29,72,.20); --row: rgba(255,255,255,.06); --hairline: rgba(255,255,255,.10);
+  --glass: rgba(255,255,255,.06); --glow-a: rgba(225,29,72,.16); --glow-b: rgba(99,102,241,.12); --page: #050506; --frame: #2A2A2E; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--page); color: var(--text); font-family: var(--font); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 60px }
+header.top { max-width: 1500px; margin: 0 auto 22px; display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: end; justify-content: space-between }
+header.top h1 { margin: 0; font-size: 26px; letter-spacing: -.02em; text-wrap: balance }
+header.top p { margin: 6px 0 0; color: var(--muted); max-width: 62ch; line-height: 1.5 }
+.controls { display: flex; gap: 8px; flex-wrap: wrap }
+.seg { display: inline-flex; background: var(--row); border: 1px solid var(--hairline); border-radius: 999px; padding: 3px }
+.seg button { border: 0; background: transparent; color: var(--muted); font: 600 13px var(--font); padding: 7px 14px; border-radius: 999px; cursor: pointer }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff }
+.picked { max-width: 1500px; margin: 0 auto 22px; padding: 12px 16px; border-radius: 14px; background: var(--accent-soft); border: 1px solid var(--hairline); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 14px }
+.picked b { color: var(--accent-text) }
+.picked button { margin-left: auto; border: 1px solid var(--hairline); background: var(--glass); color: var(--text); font: 600 13px var(--font); padding: 7px 12px; border-radius: 10px; cursor: pointer }
+
+.wall { max-width: 1500px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 28px 22px; justify-items: center }
+.slot { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 10px; min-width: 0 }
+.slot .label { display: flex; align-items: baseline; gap: 10px }
+.slot .num { font: 700 13px var(--font); color: #fff; background: var(--accent); border-radius: 8px; padding: 3px 8px; font-variant-numeric: tabular-nums }
+.slot .num.ref { background: var(--faint) }
+.slot .name { font-weight: 700; font-size: 16px }
+.slot .why { color: var(--muted); font-size: 13px; line-height: 1.45; min-height: 38px; margin: 0 }
+.like { align-self: flex-start; border: 1px solid var(--hairline); background: var(--glass); color: var(--text); font: 600 13px var(--font); padding: 8px 14px; border-radius: 999px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center }
+.like[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: transparent }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+
+/* phone */
+.phone { width: 100%; aspect-ratio: 9 / 18.5; max-width: 100%; border-radius: 34px; border: 8px solid var(--frame); overflow: hidden; position: relative;
+  background: radial-gradient(120% 60% at 0% 0%, var(--glow-a), transparent 60%), radial-gradient(120% 60% at 100% 100%, var(--glow-b), transparent 60%), linear-gradient(var(--bg-top), var(--bg-bottom)) }
+.screen { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding: 12px 12px 70px }
+.screen::-webkit-scrollbar { display: none }
+.bar { display: flex; align-items: center; gap: 8px; margin: 2px 2px 10px }
+.bar h2 { margin: 0; font-size: 20px; letter-spacing: -.01em; flex: 1 }
+.chip { font: 600 11px var(--font); color: var(--muted); background: var(--row); border: 1px solid var(--hairline); border-radius: 999px; padding: 4px 9px }
+.nav { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; display: flex; justify-content: space-around; align-items: center; background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top: 1px solid var(--hairline); font: 600 10px var(--font); color: var(--faint) }
+.nav span.on { color: var(--accent-text) }
+.card { background: var(--row); border: 1px solid var(--hairline); border-radius: 14px; overflow: hidden }
+.t { font-weight: 600; font-size: 13.5px; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+.m { font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums }
+
+/* thumbnails */
+.th { position: relative; aspect-ratio: 16 / 9; background: #000; overflow: hidden; max-width: 100% }
+.th canvas, .th img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; transition: opacity .6s ease }
+.badge { position: absolute; font: 700 10px var(--font); color: #fff; background: rgba(0,0,0,.55); backdrop-filter: blur(6px); border-radius: 6px; padding: 2px 6px; font-variant-numeric: tabular-nums }
+.badge.tl { top: 6px; left: 6px } .badge.br { bottom: 6px; right: 6px } .badge.tr { top: 6px; right: 6px }
+.prog { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent) }
+.dots { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 3px }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.45) }
+.dots i.on { background: #fff }
+.scrub { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.25) }
+.scrub b { position: absolute; top: -2px; width: 7px; height: 7px; border-radius: 50%; background: #fff; transform: translateX(-50%) }
+
+/* L0 list */
+.list { display: flex; flex-direction: column; gap: 8px }
+.list .row { display: flex; gap: 10px; align-items: center; padding: 7px }
+.list .row .th { width: 112px; flex: none; border-radius: 8px }
+.list .row > div:last-child { min-width: 0 }
+/* L00 grid */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.grid2 .card > div:last-child { padding: 7px 8px 9px }
+/* 1 big cards */
+.big { display: flex; flex-direction: column; gap: 14px }
+.big .card > div:last-child { padding: 10px 12px 12px }
+.big .t { font-size: 15px }
+/* 2 filmstrip */
+.strip { display: flex; flex-direction: column; gap: 12px }
+.strip .card { padding: 10px }
+.strip .frames { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-top: 8px; border-radius: 8px; overflow: hidden }
+.strip .frames .th { cursor: pointer }
+.strip .frames .th span { position: absolute; bottom: 2px; left: 3px; font: 700 8.5px var(--font); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.8) }
+.strip .head { display: flex; gap: 8px; align-items: baseline }
+.strip .head .t { flex: 1; -webkit-line-clamp: 1 }
+/* 3 spotlight */
+.spot .hero { border-radius: 16px; overflow: hidden; position: relative; margin-bottom: 10px; border: 1px solid var(--hairline) }
+.spot .hero .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 12px 10px; background: linear-gradient(transparent, rgba(0,0,0,.72)); color: #fff }
+.spot .hero .cap .t { color: #fff; font-size: 15px }
+.spot .hero .cap .m { color: rgba(255,255,255,.8) }
+.spot .hero .play { position: absolute; top: 50%; left: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(0,0,0,.45); backdrop-filter: blur(6px); display: grid; place-items: center }
+.spot .rows { display: flex; flex-direction: column; gap: 6px }
+.spot .rows .row { display: flex; gap: 10px; align-items: center; padding: 6px; cursor: pointer }
+.spot .rows .row .th { width: 86px; flex: none; border-radius: 7px }
+.spot .rows .row.sel { background: var(--accent-soft); border-color: transparent }
+.spot .rows .row > div:last-child { min-width: 0 }
+/* 4 mosaic */
+.mosaic { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+.mosaic .tile { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--hairline) }
+.mosaic .tile.wide { grid-column: span 2 }
+.mosaic .tile .th { aspect-ratio: auto; height: 100% }
+.mosaic .tile.wide .th { aspect-ratio: 16 / 9; height: auto }
+.mosaic .tile.tall .th { aspect-ratio: 3 / 4; height: auto }
+.mosaic .tile.sq .th { aspect-ratio: 1; height: auto }
+.mosaic .tile .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 8px 7px; background: linear-gradient(transparent, rgba(0,0,0,.7)); color: #fff }
+.mosaic .tile .cap .t { color: #fff; font-size: 12px; -webkit-line-clamp: 1 }
+.mosaic .tile .cap .m { color: rgba(255,255,255,.78); font-size: 10.5px }
+.mosaic .group { grid-column: span 2; font: 700 12px var(--font); color: var(--muted); margin: 8px 2px 0; letter-spacing: .04em; text-transform: uppercase }
+/* 5 scrub cards */
+.scrubs { display: flex; flex-direction: column; gap: 12px }
+.scrubs .card > div:last-child { padding: 9px 11px 11px; display: flex; gap: 8px; align-items: center }
+.scrubs .card > div:last-child > div { flex: 1; min-width: 0 }
+.scrubs .th { touch-action: pan-y; cursor: ew-resize }
+.scrubs .hint { font: 600 10px var(--font); color: #fff; position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,.5); border-radius: 6px; padding: 2px 6px }
+.scrubs .time { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); font: 700 13px var(--font); color: #fff; background: rgba(0,0,0,.5); padding: 3px 8px; border-radius: 8px; opacity: 0; transition: opacity .2s; font-variant-numeric: tabular-nums }
+.scrubs .th.active .time { opacity: 1 }
+.go { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; flex: none }
+footer { max-width: 1500px; margin: 30px auto 0; color: var(--muted); font-size: 13px; line-height: 1.5 }
+@media (prefers-reduced-motion: reduce) { .th canvas, .th img { transition: none } }
+</style>
+
+<header class="top">
+  <div>
+    <h1>Reel video layouts</h1>
+    <p>Five new ways to browse your videos, next to the List and Grid you have now. Every thumbnail moves through frames from 10% to 90% of the video, so you can tell videos apart instead of seeing an intro or logo. Tap <b>I like this</b> on the ones you want.</p>
+  </div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Theme">
+      <button id="th-light" aria-pressed="false">Light</button>
+      <button id="th-dark" aria-pressed="false">Dark</button>
+    </div>
+    <div class="seg" role="group" aria-label="Moving thumbnails">
+      <button id="mv-on" aria-pressed="true">Moving</button>
+      <button id="mv-off" aria-pressed="false">Still</button>
+    </div>
+  </div>
+</header>
+
+<div class="picked" id="picked"><span id="picked-text">Nothing picked yet. Tap <b>I like this</b> under a layout.</span><button id="copy" hidden>Copy my picks</button></div>
+
+<main class="wall" id="wall"></main>
+
+<footer>Example videos only. In the app, the frames come from the real video files (taken once, then kept in Reel's cache). The layout choice would sit next to the List / Grid button.</footer>
+
+<script>
+const VIDEOS = [
+  { title: "Beach day with the kids", dur: "12:48", res: "4K", size: "2.1 GB", date: "Today", scene: "beach", prog: .35, intro: true },
+  { title: "Lisbon trip – tram 28", dur: "4:12", res: "1080p", size: "640 MB", date: "Today", scene: "city" },
+  { title: "Maya's 6th birthday", dur: "23:05", res: "4K", size: "4.8 GB", date: "Yesterday", scene: "party", prog: .72 },
+  { title: "Drone over Lake Bled", dur: "6:30", res: "4K", size: "1.6 GB", date: "Yesterday", scene: "lake", intro: true },
+  { title: "Coldplay – front row", dur: "8:44", res: "1080p", size: "1.1 GB", date: "Nov 24", scene: "concert" },
+  { title: "Bruno in the snow", dur: "1:58", res: "1080p", size: "210 MB", date: "Nov 22", scene: "snow" },
+  { title: "Wedding speech – Tom & Ana", dur: "15:20", res: "4K", size: "3.3 GB", date: "Nov 18", scene: "wedding", intro: true },
+  { title: "Mount Triglav hike timelapse", dur: "3:05", res: "4K", size: "820 MB", date: "Nov 15", scene: "mountain" },
+  { title: "Fresh pasta, take two", dur: "9:41", res: "1080p", size: "980 MB", date: "Nov 12", scene: "kitchen", prog: .12 },
+  { title: "Football – Sunday league final", dur: "41:10", res: "1080p", size: "5.2 GB", date: "Nov 9", scene: "pitch", intro: true },
+];
+const SCENES = {
+  beach:    { sky: [200, 70, 70], ground: [42, 60, 72], water: [195, 65, 45] },
+  city:     { sky: [210, 40, 75], ground: [25, 25, 40], buildings: true, tram: true },
+  party:    { sky: [320, 45, 30], ground: [30, 35, 30], balloons: true, indoor: true },
+  lake:     { sky: [205, 55, 72], ground: [130, 40, 30], water: [185, 55, 40], island: true },
+  concert:  { sky: [265, 70, 10], ground: [270, 30, 8], lights: true, crowd: true },
+  snow:     { sky: [210, 25, 82], ground: [210, 20, 94], dog: true },
+  wedding:  { sky: [40, 35, 80], ground: [35, 25, 55], indoor: true, table: true },
+  mountain: { sky: [215, 60, 65], ground: [120, 25, 35], peaks: true },
+  kitchen:  { sky: [35, 40, 72], ground: [25, 30, 45], indoor: true, pot: true },
+  pitch:    { sky: [210, 50, 70], ground: [115, 50, 38], lines: true, crowd: true },
+};
+const FRAMES = 9;
+const hsl = (h, s, l, a = 1) => `hsla(${h},${s}%,${l}%,${a})`;
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+function drawFrame(v, vi, k) {
+  const c = document.createElement("canvas"); c.width = 320; c.height = 180;
+  const g = c.getContext("2d"); const S = SCENES[v.scene]; const r = rng(vi * 97 + k * 13 + 7);
+  if (k === -1) { // the intro/logo frame the app shows today
+    g.fillStyle = "#050505"; g.fillRect(0, 0, 320, 180);
+    g.fillStyle = "rgba(255,255,255,.85)"; g.font = "700 18px Inter, sans-serif"; g.textAlign = "center";
+    g.fillText(v.intro ? (v.scene === "pitch" ? "SUNDAY LEAGUE TV" : v.scene === "wedding" ? "T & A  ·  2026" : v.scene === "lake" ? "DJI" : "GoPro") : "", 160, 96);
+    return c;
+  }
+  const t = k / (FRAMES - 1); const shift = (t - .5) * 20;
+  const horizon = 95 + (r() - .5) * 30;
+  let sky = g.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, hsl(S.sky[0] + shift, S.sky[1], Math.max(4, S.sky[2] - 12 - t * (S.indoor ? 0 : 18))));
+  sky.addColorStop(1, hsl(S.sky[0] + shift + 20, S.sky[1] - 10, Math.min(95, S.sky[2] + 8)));
+  g.fillStyle = sky; g.fillRect(0, 0, 320, horizon);
+  if (!S.indoor && !S.lights) { g.fillStyle = hsl(45, 90, 75 - t * 15, .9); g.beginPath(); g.arc(40 + t * 240, 30 + Math.sin(t * Math.PI) * -10 + 20, 14, 0, 7); g.fill(); }
+  if (S.peaks) { g.fillStyle = hsl(220, 15, 40 - k); for (let i = 0; i < 4; i++) { g.beginPath(); const x = i * 100 - 40 + k * 6; g.moveTo(x, horizon); g.lineTo(x + 60, horizon - 50 - r() * 30); g.lineTo(x + 130, horizon); g.fill(); g.fillStyle = hsl(0, 0, 95, .9); g.beginPath(); g.moveTo(x + 50, horizon - 40); g.lineTo(x + 60, horizon - 55 - r() * 10); g.lineTo(x + 72, horizon - 40); g.fill(); g.fillStyle = hsl(220, 15, 35 - k); } }
+  if (S.buildings) for (let i = 0; i < 9; i++) { const w = 26 + r() * 20, h = 30 + r() * 50, x = i * 38 - (k * 9) % 38; g.fillStyle = hsl(20 + r() * 30, 35, 55 + r() * 20); g.fillRect(x, horizon - h, w, h); g.fillStyle = "rgba(0,0,0,.18)"; for (let y = horizon - h + 6; y < horizon - 6; y += 10) g.fillRect(x + 4, y, w - 8, 4); }
+  let gr = g.createLinearGradient(0, horizon, 0, 180);
+  gr.addColorStop(0, hsl(S.ground[0], S.ground[1], S.ground[2] + 6)); gr.addColorStop(1, hsl(S.ground[0], S.ground[1], S.ground[2] - 8));
+  g.fillStyle = gr; g.fillRect(0, horizon, 320, 180 - horizon);
+  if (S.water) { g.fillStyle = hsl(S.water[0], S.water[1], S.water[2]); g.fillRect(0, horizon, 320, v.scene === "beach" ? 34 : 80); g.strokeStyle = "rgba(255,255,255,.35)"; for (let i = 0; i < 6; i++) { g.beginPath(); const y = horizon + 6 + i * 6; g.moveTo(0, y); for (let x = 0; x <= 320; x += 20) g.lineTo(x, y + Math.sin(x / 20 + k + i) * 2); g.stroke(); } }
+  if (S.island) { g.fillStyle = hsl(120, 35, 28); g.beginPath(); g.ellipse(160 + (k - 4) * 14, horizon + 20, 38, 12, 0, 0, 7); g.fill(); g.fillStyle = hsl(30, 20, 85); g.fillRect(150 + (k - 4) * 14, horizon + 2, 10, 14); g.beginPath(); g.moveTo(148 + (k - 4) * 14, horizon + 3); g.lineTo(155 + (k - 4) * 14, horizon - 12); g.lineTo(162 + (k - 4) * 14, horizon + 3); g.fill(); }
+  if (S.tram) { const x = 320 - k * 40; g.fillStyle = "#F2C230"; g.fillRect(x, horizon + 10, 110, 42); g.fillStyle = "rgba(30,40,60,.75)"; for (let i = 0; i < 4; i++) g.fillRect(x + 8 + i * 25, horizon + 16, 18, 14); g.fillStyle = "#222"; g.beginPath(); g.arc(x + 22, horizon + 54, 6, 0, 7); g.arc(x + 88, horizon + 54, 6, 0, 7); g.fill(); }
+  if (S.lights) for (let i = 0; i < 5; i++) { const x = 30 + i * 65; g.fillStyle = hsl((i * 70 + k * 40) % 360, 90, 60, .35); g.beginPath(); g.moveTo(x, 0); g.lineTo(x - 40 + Math.sin(k + i) * 30, 130); g.lineTo(x + 40 + Math.sin(k + i) * 30, 130); g.fill(); }
+  if (S.lines) { g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 2; g.beginPath(); g.moveTo(160, horizon); g.lineTo(160, 180); g.stroke(); g.beginPath(); g.ellipse(160, 145, 40, 14, 0, 0, 7); g.stroke();
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? "#D33" : "#FFF"; g.beginPath(); g.arc(40 + r() * 240, horizon + 15 + r() * 60, 4, 0, 7); g.fill(); } g.fillStyle = "#fff"; g.beginPath(); g.arc(60 + k * 25, 120 + Math.sin(k) * 20, 3, 0, 7); g.fill(); }
+  if (S.crowd) for (let i = 0; i < 40; i++) { g.fillStyle = hsl(r() * 360, 20, S.lights ? 12 + r() * 8 : 30 + r() * 30); const x = r() * 320, y = (S.lights ? 140 : horizon - 6) + r() * (S.lights ? 30 : 6); g.beginPath(); g.arc(x, y, S.lights ? 9 : 3, 0, 7); g.fill(); }
+  if (S.balloons) for (let i = 0; i < 7; i++) { g.fillStyle = hsl((i * 50 + 10) % 360, 80, 60); const x = 20 + i * 45 + Math.sin(k + i) * 8, y = 30 + (i % 3) * 18 + Math.cos(k + i) * 6; g.beginPath(); g.ellipse(x, y, 11, 14, 0, 0, 7); g.fill(); g.strokeStyle = "rgba(255,255,255,.4)"; g.beginPath(); g.moveTo(x, y + 14); g.lineTo(x, y + 40); g.stroke(); }
+  if (S.balloons) { const cx = 160 + (k - 4) * 10; g.fillStyle = "#F8E7EF"; g.fillRect(cx - 34, horizon + 20, 68, 30); g.fillStyle = "#E86A92"; g.fillRect(cx - 34, horizon + 16, 68, 8); for (let i = 0; i < 6; i++) { g.fillStyle = "#FFF"; g.fillRect(cx - 25 + i * 10, horizon + 4, 3, 12); g.fillStyle = k > 5 ? "transparent" : "#FFC83D"; g.beginPath(); g.arc(cx - 23.5 + i * 10, horizon + 1, 3, 0, 7); g.fill(); } }
+  if (S.table) { g.fillStyle = "#F4EFE6"; g.fillRect(0, horizon + 18, 320, 20); for (let i = 0; i < 6; i++) { g.fillStyle = hsl(30, 20, 20 + r() * 30); g.beginPath(); g.arc(30 + i * 52, horizon + 6, 10, 0, 7); g.fill(); } g.fillStyle = "#1E1E22"; g.fillRect(150 + (k - 4) * 6, horizon - 40, 22, 58); g.fillStyle = "#E9D3B8"; g.beginPath(); g.arc(161 + (k - 4) * 6, horizon - 48, 10, 0, 7); g.fill(); }
+  if (S.pot) { g.fillStyle = "#3A3A40"; g.fillRect(110, horizon + 10, 100, 50); g.fillStyle = "#C9C9CF"; g.beginPath(); g.ellipse(160, horizon + 10, 50, 10, 0, 0, 7); g.fill(); g.fillStyle = hsl(45, 70, 75); for (let i = 0; i < 6 + k; i++) { g.fillRect(118 + r() * 80, horizon + 4 + r() * 8, 14, 2); } g.fillStyle = "rgba(255,255,255,.25)"; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(140 + i * 20 + Math.sin(k + i) * 6, horizon - 14 - i * 6, 9, 0, 7); g.fill(); } }
+  if (S.dog) { const x = 40 + k * 28, y = 130 + Math.abs(Math.sin(k)) * -12; g.fillStyle = "#8A5A2B"; g.beginPath(); g.ellipse(x, y, 22, 11, 0, 0, 7); g.fill(); g.beginPath(); g.arc(x + 22, y - 9, 9, 0, 7); g.fill(); g.fillRect(x - 16, y + 6, 4, 12); g.fillRect(x + 12, y + 6, 4, 12); g.fillStyle = "#fff"; for (let i = 0; i < 25; i++) { g.beginPath(); g.arc(r() * 320, r() * 180, 1.4, 0, 7); g.fill(); } }
+  if (v.scene === "beach") { for (let i = 0; i < 3; i++) { const x = 70 + i * 70 + (k - 4) * 8; g.fillStyle = ["#F87171", "#60A5FA", "#FBBF24"][i]; g.beginPath(); g.arc(x, horizon + 52, 6, 0, 7); g.fill(); g.fillRect(x - 5, horizon + 58, 10, 18); } g.fillStyle = hsl(5, 80, 60); g.beginPath(); g.moveTo(250, horizon + 48); g.arc(250, horizon + 48, 26, Math.PI, 0); g.fill(); g.fillStyle = "#555"; g.fillRect(249, horizon + 48, 2, 30); }
+  const vg = g.createRadialGradient(160, 90, 60, 160, 90, 200); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.35)"); g.fillStyle = vg; g.fillRect(0, 0, 320, 180);
+  return c;
+}
+
+// pre-render frames as data URLs once
+const FRAME_URLS = VIDEOS.map((v, vi) => {
+  const f = []; for (let k = 0; k < FRAMES; k++) f.push(drawFrame(v, vi, k).toDataURL("image/jpeg", .82));
+  return { frames: f, still: v.intro ? drawFrame(v, vi, -1).toDataURL("image/jpeg", .82) : f[0] };
+});
+
+let moving = true;
+const cyclers = [];
+/** A thumbnail that crossfades between frames. mode: "cycle" | "still" (what the app shows today) | "fixed:k" | "scrub" */
+function thumb(vi, opts = {}) {
+  const v = VIDEOS[vi], F = FRAME_URLS[vi];
+  const box = document.createElement("div"); box.className = "th";
+  const a = new Image(), b = new Image(); a.alt = ""; b.alt = ""; b.style.opacity = 0;
+  box.append(a, b);
+  if (opts.mode === "still") { a.src = F.still; }
+  else if (opts.mode && opts.mode.startsWith("fixed:")) { a.src = F.frames[+opts.mode.slice(6)]; }
+  else {
+    let idx = 0, front = a, back = b; front.src = F.frames[0];
+    const set = (i, fade = true) => {
+      idx = (i + FRAMES) % FRAMES;
+      if (!fade) { front.src = F.frames[idx]; return; }
+      back.src = F.frames[idx]; back.style.opacity = 1; front.style.opacity = 0; [front, back] = [back, front];
+      if (dots) [...dots.children].forEach((d, j) => d.classList.toggle("on", j === idx));
+    };
+    let dots = null;
+    if (opts.dots) { dots = document.createElement("div"); dots.className = "dots"; for (let j = 0; j < FRAMES; j++) dots.append(Object.assign(document.createElement("i"), { className: j ? "" : "on" })); box.append(dots); }
+    box._set = set;
+    if (opts.mode !== "scrub") cyclers.push({ step: () => set(idx + 1), offset: (vi * 3 + (opts.stagger || 0)) % 7, box });
+  }
+  if (opts.res && v.res) box.append(Object.assign(document.createElement("span"), { className: "badge tl", textContent: v.res }));
+  if (opts.dur) box.append(Object.assign(document.createElement("span"), { className: "badge br", textContent: v.dur }));
+  if (opts.prog !== false && v.prog) { const p = document.createElement("div"); p.className = "prog"; p.style.width = v.prog * 100 + "%"; box.append(p); }
+  return box;
+}
+let tick = 0;
+setInterval(() => { if (!moving) return; tick++; cyclers.forEach(c => { if ((tick + c.offset) % 2 === 0 && document.body.contains(c.box)) c.step(); }); }, 700);
+
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const meta = v => `${v.dur} · ${v.res} · ${v.size}`;
+const PLAY = '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>';
+
+const LAYOUTS = [
+  { id: "list", num: "Now", ref: true, name: "List (today)", why: "Small thumbnail, one fixed frame. Videos that start with a logo or black screen all look the same.",
+    build(s) { const l = el("div", "list"); VIDEOS.forEach((v, i) => { const r = el("div", "card row"); r.append(thumb(i, { mode: "still" })); const d = el("div"); d.append(el("div", "t", v.title), el("div", "m", meta(v))); r.append(d); l.append(r); }); s.append(l); } },
+  { id: "grid", num: "Now", ref: true, name: "Grid (today)", why: "Two columns with one fixed frame each.",
+    build(s) { const g = el("div", "grid2"); VIDEOS.forEach((v, i) => { const c = el("div", "card"); c.append(thumb(i, { mode: "still", dur: 1, res: 1 })); const d = el("div"); d.append(el("div", "t", v.title), el("div", "m", v.size)); c.append(d); g.append(c); }); s.append(g); } },
+  { id: "big", num: "1", name: "Big cards", why: "One video per row at full width. The thumbnail plays through its frames, with dots showing where in the video you are.",
+    build(s) { const l = el("div", "big"); VIDEOS.forEach((v, i) => { const c = el("div", "card"); c.append(thumb(i, { dots: 1, dur: 1, res: 1 })); const d = el("div"); d.append(el("div", "t", v.title), el("div", "m", `${v.date} · ${v.size}`)); c.append(d); l.append(c); }); s.append(l); } },
+  { id: "strip", num: "2", name: "Filmstrip", why: "Each video shows five frames side by side (10%, 30%, 50%, 70%, 90%), so you see the whole video at a glance. Tap a frame to start playing from there.",
+    build(s) { const l = el("div", "strip"); VIDEOS.forEach((v, i) => { const c = el("div", "card"); const h = el("div", "head"); h.append(el("div", "t", v.title), el("span", "m", v.dur)); c.append(h, el("div", "m", `${v.res} · ${v.size} · ${v.date}`)); const f = el("div", "frames"); [0, 2, 4, 6, 8].forEach((k, j) => { const t = thumb(i, { mode: "fixed:" + k, prog: false }); t.append(el("span", "", ["10%", "30%", "50%", "70%", "90%"][j])); f.append(t); }); c.append(f); l.append(c); }); s.append(l); } },
+  { id: "spot", num: "3", name: "Spotlight", why: "A big moving preview at the top for the video you tapped, with a compact list underneath. Tap a row to put it in the spotlight, tap the big one to play.",
+    build(s) { const w = el("div", "spot"); const hero = el("div", "hero"); const rows = el("div", "rows"); let sel = 0;
+      const show = i => { sel = i; hero.innerHTML = ""; hero.append(thumb(i, { dots: 1, res: 1 })); const cap = el("div", "cap"); cap.append(el("div", "t", VIDEOS[i].title), el("div", "m", `${meta(VIDEOS[i])} · ${VIDEOS[i].date}`)); hero.append(el("div", "play", PLAY), cap); [...rows.children].forEach((r, j) => r.classList.toggle("sel", j === i)); };
+      VIDEOS.forEach((v, i) => { const r = el("div", "card row"); r.tabIndex = 0; r.append(thumb(i, { stagger: 2 })); const d = el("div"); d.append(el("div", "t", v.title), el("div", "m", meta(v))); r.append(d); r.onclick = () => show(i); r.onkeydown = e => { if (e.key === "Enter") show(i); }; rows.append(r); });
+      w.append(hero, rows); s.append(w); show(0); } },
+  { id: "mosaic", num: "4", name: "Mosaic by week", why: "Videos grouped by week in a photo-wall layout of mixed sizes. Long or recent videos get the big tiles. Titles sit on the picture.",
+    build(s) { const m = el("div", "mosaic"); const shapes = ["wide", "sq", "sq", "sq", "sq", "wide", "tall", "tall", "sq", "sq"]; let last = "";
+      VIDEOS.forEach((v, i) => { const wk = i < 5 ? "This week" : "Earlier in November"; if (wk !== last) { last = wk; m.append(el("div", "group", wk)); } const t = el("div", "tile " + shapes[i]); t.append(thumb(i, { dur: shapes[i] === "wide" ? 1 : 0, res: shapes[i] === "wide" ? 1 : 0 })); const cap = el("div", "cap"); cap.append(el("div", "t", v.title), el("div", "m", shapes[i] === "wide" ? meta(v) : v.dur)); t.append(cap); m.append(t); }); s.append(m); } },
+  { id: "scrub", num: "5", name: "Slide to peek", why: "Big cards that stand still until you slide a finger across the picture. The frame follows your finger through the video, with the time shown, and the play button starts from that spot.",
+    build(s) { const l = el("div", "scrubs"); VIDEOS.forEach((v, i) => { const c = el("div", "card"); const t = thumb(i, { mode: "scrub", dur: 1, res: 1 }); const bar = el("div", "scrub"); const knob = el("b"); bar.append(knob); knob.style.left = "0%"; const time = el("div", "time", "0:00"); t.append(bar, time, el("span", "hint", "⟷ slide"));
+        const total = v.dur.split(":").reduce((a, x) => a * 60 + +x, 0);
+        const move = e => { const r = t.getBoundingClientRect(); const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); const k = Math.round(x * (FRAMES - 1)); t._set(k, false); knob.style.left = x * 100 + "%"; const sec = Math.round(total * (.1 + x * .8)); time.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`; t.classList.add("active"); };
+        t.addEventListener("pointermove", move); t.addEventListener("pointerdown", move); t.addEventListener("pointerleave", () => t.classList.remove("active"));
+        c.append(t); const d = el("div"); const dd = el("div"); dd.append(el("div", "t", v.title), el("div", "m", `${v.date} · ${v.size}`)); d.append(dd, el("div", "go", PLAY)); c.append(d); l.append(c); }); s.append(l); } },
+];
+
+const picks = new Set();
+try { JSON.parse(localStorage.getItem("reel-layout-picks") || "[]").forEach(p => picks.add(p)); } catch (e) {}
+const wall = document.getElementById("wall");
+LAYOUTS.forEach(L => {
+  const slot = el("section", "slot"); slot.setAttribute("aria-label", L.name);
+  const lab = el("div", "label"); lab.append(el("span", "num" + (L.ref ? " ref" : ""), L.num), el("span", "name", L.name));
+  const phone = el("div", "phone"); const scr = el("div", "screen");
+  const bar = el("div", "bar"); bar.append(el("h2", "", "Videos"), el("span", "chip", "10 videos"), el("span", "chip", "Newest"));
+  scr.append(bar); L.build(scr); phone.append(scr);
+  const nav = el("div", "nav"); ["Library", "Network", "Playlists", "Settings"].forEach((n, i) => nav.append(el("span", i ? "" : "on", n))); phone.append(nav);
+  slot.append(lab, el("p", "why", L.why), phone);
+  if (!L.ref) { const b = el("button", "like"); b.id = "like-" + L.id; const upd = () => { const on = picks.has(L.num); b.setAttribute("aria-pressed", on); b.textContent = on ? "✓ I like this" : "I like this"; }; b.onclick = () => { picks.has(L.num) ? picks.delete(L.num) : picks.add(L.num); upd(); showPicks(); }; upd(); slot.append(b); }
+  wall.append(slot);
+});
+function showPicks() {
+  try { localStorage.setItem("reel-layout-picks", JSON.stringify([...picks])); } catch (e) {}
+  const txt = document.getElementById("picked-text"), copy = document.getElementById("copy");
+  const names = LAYOUTS.filter(L => picks.has(L.num)).map(L => `${L.num} ${L.name}`);
+  if (!names.length) { txt.innerHTML = "Nothing picked yet. Tap <b>I like this</b> under a layout."; copy.hidden = true; return; }
+  txt.innerHTML = "You picked: <b>" + names.join(", ") + "</b>"; copy.hidden = false;
+}
+document.getElementById("copy").onclick = async e => { const s = "Reel layouts I like: " + LAYOUTS.filter(L => picks.has(L.num)).map(L => `${L.num} ${L.name}`).join(", "); try { await navigator.clipboard.writeText(s); e.target.textContent = "Copied"; } catch (err) { e.target.textContent = s; } setTimeout(() => e.target.textContent = "Copy my picks", 2500); };
+showPicks();
+
+const root = document.documentElement;
+const themeBtns = { light: document.getElementById("th-light"), dark: document.getElementById("th-dark") };
+function setTheme(t) { root.dataset.theme = t; themeBtns.light.setAttribute("aria-pressed", t === "light"); themeBtns.dark.setAttribute("aria-pressed", t === "dark"); }
+setTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+themeBtns.light.onclick = () => setTheme("light"); themeBtns.dark.onclick = () => setTheme("dark");
+const mvOn = document.getElementById("mv-on"), mvOff = document.getElementById("mv-off");
+const setMoving = m => { moving = m; mvOn.setAttribute("aria-pressed", m); mvOff.setAttribute("aria-pressed", !m); };
+mvOn.onclick = () => setMoving(true); mvOff.onclick = () => setMoving(false);
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) setMoving(false);
+</script>

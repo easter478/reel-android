@@ -1,0 +1,14 @@
+build/
+.gradle/
+local.properties
+signing/
+*.keystore
+.kotlin/
+releases/
+NOTES.md
+tools/ae
+tools/tap.sh
+tools/ui.xml
+*.apk
+*.aab
+.DS_Store

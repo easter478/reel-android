@@ -1,0 +1,89 @@
+package com.reel.player.data
+
+import android.content.Context
+import android.net.Uri
+import androidx.compose.runtime.mutableStateListOf
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+enum class Proto(val label: String, val blurb: String) {
+    SMB("SMB", "Windows shares and most NAS boxes"),
+    NFS("NFS", "Linux / Unix exports"),
+    WEBDAV("WebDAV", "WebDAV folders over http or https"),
+    DLNA("DLNA", "Media servers found on your network"),
+}
+
+data class Server(
+    val id: String = UUID.randomUUID().toString(),
+    val proto: Proto,
+    val name: String,
+    val host: String,
+    /** SMB: share[/folder]; NFS: export path; WebDAV: path; DLNA: full upnp:// uri. */
+    val path: String = "",
+    val user: String = "",
+    val domain: String = "",
+    val port: Int = 0,
+    val https: Boolean = true,
+    val sealedPassword: String = "",
+) {
+    val password: String get() = SecretBox.open(sealedPassword)
+
+    fun rootUri(): String = when (proto) {
+        Proto.SMB -> "smb://${hostPort()}/${path.trim('/')}".trimEnd('/') + "/"
+        Proto.NFS -> "nfs://${hostPort()}/${path.trim('/')}".trimEnd('/') + "/"
+        Proto.WEBDAV -> "${if (https) "https" else "http"}://${hostPort()}/${path.trim('/')}".trimEnd('/') + "/"
+        Proto.DLNA -> path
+    }
+
+    private fun hostPort() = if (port > 0) "$host:$port" else host
+
+    /** Does a browsed/played uri belong to this server (so its login applies)? */
+    fun owns(uri: String): Boolean = runCatching {
+        val u = Uri.parse(uri)
+        val scheme = u.scheme ?: return false
+        val want = when (proto) { Proto.SMB -> "smb"; Proto.NFS -> "nfs"; Proto.WEBDAV -> if (https) "https" else "http"; Proto.DLNA -> "upnp" }
+        scheme == want && u.host.equals(host, ignoreCase = true)
+    }.getOrDefault(false)
+
+    fun toJson() = JSONObject().apply {
+        put("id", id); put("proto", proto.name); put("name", name); put("host", host); put("path", path)
+        put("user", user); put("domain", domain); put("port", port); put("https", https); put("pw", sealedPassword)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject) = Server(
+            id = o.getString("id"), proto = Proto.valueOf(o.getString("proto")), name = o.optString("name"),
+            host = o.optString("host"), path = o.optString("path"), user = o.optString("user"),
+            domain = o.optString("domain"), port = o.optInt("port"), https = o.optBoolean("https", true),
+            sealedPassword = o.optString("pw"),
+        )
+    }
+}
+
+/** Saved network servers. Logins are sealed with [SecretBox]. */
+object Servers {
+    private lateinit var ctx: Context
+    val list = mutableStateListOf<Server>()
+
+    fun init(c: Context) {
+        ctx = c
+        val raw = c.getSharedPreferences("servers", Context.MODE_PRIVATE).getString("list", "[]") ?: "[]"
+        runCatching { val a = JSONArray(raw); for (i in 0 until a.length()) list += Server.fromJson(a.getJSONObject(i)) }
+    }
+
+    private fun save() {
+        val a = JSONArray(); list.forEach { a.put(it.toJson()) }
+        ctx.getSharedPreferences("servers", Context.MODE_PRIVATE).edit().putString("list", a.toString()).apply()
+    }
+
+    fun upsert(s: Server) {
+        val i = list.indexOfFirst { it.id == s.id }
+        if (i >= 0) list[i] = s else list += s
+        save()
+    }
+
+    fun remove(id: String) { list.removeAll { it.id == id }; save() }
+    fun byId(id: String?) = list.firstOrNull { it.id == id }
+    fun forUri(uri: String) = list.firstOrNull { it.owns(uri) }
+}

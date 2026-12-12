@@ -1,0 +1,254 @@
+package com.reel.player.screens
+
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.reel.player.Nav
+import com.reel.player.Route
+import com.reel.player.data.*
+import com.reel.player.net.Discovery
+import com.reel.player.net.NetBrowser
+import com.reel.player.net.NetEntry
+import com.reel.player.net.WebDav
+import com.reel.player.playQueue
+import com.reel.player.player.PlayItem
+import com.reel.player.tabBarClearance
+import com.reel.player.ui.*
+
+@Composable
+fun NetworkScreen() {
+    val t = LocalTokens.current
+    val ctx = LocalContext.current
+    var editing by remember { mutableStateOf<Server?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var url by rememberSaveable { mutableStateOf("") }
+    DisposableEffect(Unit) { Discovery.start(ctx); onDispose { Discovery.stop() } }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = tabBarClearance()),
+        verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        item {
+            ScreenHeader("Network", "SMB · NFS · WebDAV · DLNA") {
+                IconBtn(Icons.Rounded.Add, "Add a server", filled = true) { adding = true }
+            }
+        }
+
+        item { SectionLabel("Saved") }
+        if (Servers.list.isEmpty()) item {
+            Column(Modifier.fillMaxWidth().card(Radius.lg).padding(Space.l)) {
+                T("No saved servers yet", Type.heading)
+                Spacer(Modifier.height(Space.xs))
+                T("Add your NAS or PC share once, with its login, and it's one tap from here. Logins are encrypted with the phone's keystore.", Type.small, t.muted)
+                Spacer(Modifier.height(Space.m))
+                PrimaryButton("Add a server", icon = Icons.Rounded.Add) { adding = true }
+            }
+        } else item {
+            Group {
+                Servers.list.forEachIndexed { i, s ->
+                    if (i > 0) GroupDivider()
+                    ServerRow(s, onEdit = { editing = s }) { Nav.go(Route.Browse(s.rootUri(), s.name, s.id)) }
+                }
+            }
+        }
+
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("On this network", Modifier.weight(1f))
+                if (Discovery.found.isEmpty()) CircularProgressIndicator(Modifier.size(16.dp).padding(top = Space.s), strokeWidth = 2.dp, color = t.muted)
+            }
+        }
+        item {
+            Group {
+                if (Discovery.found.isEmpty()) RowItem(Icons.Rounded.Radar, "Looking for shares and media servers…",
+                    "SMB computers and DLNA servers (Plex, Jellyfin, Kodi, Windows Media) show up here. Not seeing yours? Add it with +.")
+                Discovery.found.forEachIndexed { i, e ->
+                    if (i > 0) GroupDivider()
+                    val proto = Discovery.protoOf(e.uri)
+                    RowItem(protoIcon(proto), e.name, "${proto?.label ?: Uri.parse(e.uri).scheme?.uppercase()} · ${Uri.parse(e.uri).host ?: ""}",
+                        trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = t.faint) }) {
+                        Nav.go(Route.Browse(e.uri, e.name, null))
+                    }
+                }
+            }
+        }
+
+        item { SectionLabel("Stream") }
+        item {
+            Column(Modifier.fillMaxWidth().card(Radius.lg).padding(Space.l)) {
+                Field("Network address", url, { url = it.trim() }, placeholder = "https://…/movie.mkv · rtsp://… · .m3u8", keyboard = KeyboardType.Uri)
+                Spacer(Modifier.height(Space.m))
+                PrimaryButton("Play stream", icon = Icons.Rounded.PlayArrow, enabled = url.contains("://"), modifier = Modifier.fillMaxWidth()) {
+                    playQueue(ctx, listOf(PlayItem(url, Uri.parse(url).lastPathSegment ?: url)), 0)
+                }
+            }
+        }
+    }
+
+    if (adding || editing != null) ServerSheet(editing) { adding = false; editing = null }
+}
+
+@Composable
+private fun ServerRow(s: Server, onEdit: () -> Unit, onOpen: () -> Unit) {
+    val t = LocalTokens.current
+    var menu by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    Box {
+        RowItem(protoIcon(s.proto), s.name,
+            listOf(s.proto.label, s.host + (if (s.path.isNotBlank() && s.proto != Proto.DLNA) "/" + s.path.trim('/') else ""), s.user.ifEmpty { "guest" }).joinToString(" · "),
+            trailing = { IconBtn(Icons.Rounded.MoreVert, "Server options", tint = t.muted) { menu = true } }, onClick = onOpen)
+        DropdownMenu(menu, { menu = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.md),
+            border = androidx.compose.foundation.BorderStroke(1.dp, t.hairline), modifier = Modifier.align(Alignment.CenterEnd)) {
+            DropdownMenuItem({ T("Edit") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = t.muted) }, onClick = { menu = false; onEdit() })
+            DropdownMenuItem({ T("Remove", color = t.bad) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = t.bad) }, onClick = { menu = false; confirm = true })
+        }
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.xl),
+        title = { T("Remove ${s.name}?", Type.title) },
+        text = { T("Its saved login is deleted from this phone. Files on the server are not touched.", Type.small, t.muted) },
+        confirmButton = { TextButton({ Servers.remove(s.id); confirm = false }) { T("Remove", Type.bodyStrong, t.bad) } },
+        dismissButton = { TextButton({ confirm = false }) { T("Cancel", Type.bodyStrong, t.muted) } },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ServerSheet(existing: Server?, onDone: () -> Unit) {
+    val t = LocalTokens.current
+    var proto by remember { mutableStateOf(existing?.proto?.takeIf { it != Proto.DLNA } ?: Proto.SMB) }
+    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var host by remember { mutableStateOf(existing?.host ?: "") }
+    var path by remember { mutableStateOf(existing?.path ?: "") }
+    var port by remember { mutableStateOf(existing?.port?.takeIf { it > 0 }?.toString() ?: "") }
+    var user by remember { mutableStateOf(existing?.user ?: "") }
+    var pass by remember { mutableStateOf(existing?.password ?: "") }
+    var domain by remember { mutableStateOf(existing?.domain ?: "") }
+    var https by remember { mutableStateOf(existing?.https ?: true) }
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDone, sheetState = state, containerColor = t.sheet, shape = RoundedCornerShape(topStart = Radius.xl, topEnd = Radius.xl),
+        dragHandle = if (com.reel.player.ui.Tv.on) null else ({ BottomSheetDefaults.DragHandle(color = t.faint) })) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl).padding(bottom = Space.xxl).imePadding(),
+            verticalArrangement = Arrangement.spacedBy(Space.m)) {
+            T(if (existing == null) "Add a server" else "Edit server", Type.title)
+            Segmented(listOf(Proto.SMB, Proto.NFS, Proto.WEBDAV), proto, { it.label }) { proto = it }
+            T(proto.blurb, Type.small, t.muted)
+            Field("Address", host, { host = it.trim() }, placeholder = "192.168.1.20 or nas.local", keyboard = KeyboardType.Uri)
+            Field(when (proto) { Proto.SMB -> "Share and folder (optional)"; Proto.NFS -> "Export path"; else -> "Path (optional)" }, path, { path = it.trim() },
+                placeholder = when (proto) { Proto.SMB -> "Media/Movies"; Proto.NFS -> "/volume1/media"; else -> "/dav/videos" },
+                helper = if (proto == Proto.SMB) "Leave empty to see every share on the computer." else null)
+            if (proto != Proto.NFS) {
+                Field("User name", user, { user = it }, placeholder = "Leave empty for guest")
+                Field("Password", pass, { pass = it }, password = true, helper = "Saved encrypted with the phone's keystore.")
+            }
+            if (proto == Proto.SMB) Field("Domain / workgroup (optional)", domain, { domain = it.trim() }, placeholder = "WORKGROUP")
+            if (proto == Proto.WEBDAV) Segmented(listOf(true, false), https, { if (it) "https" else "http" }) { https = it }
+            Field("Port (optional)", port, { port = it.filter(Char::isDigit) }, keyboard = KeyboardType.Number, placeholder = when (proto) { Proto.SMB -> "445"; Proto.NFS -> "2049"; else -> if (https) "443" else "80" })
+            Field("Name on this list", name, { name = it }, placeholder = host.ifEmpty { "My NAS" })
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                SecondaryButton("Cancel", Modifier.weight(1f)) { onDone() }
+                PrimaryButton("Save", Modifier.weight(1f), enabled = host.isNotBlank() && (proto != Proto.NFS || path.isNotBlank())) {
+                    val s = (existing ?: Server(proto = proto, name = "", host = "")).copy(
+                        proto = proto, name = name.ifBlank { host }, host = host, path = path, port = port.toIntOrNull() ?: 0,
+                        user = if (proto == Proto.NFS) "" else user.trim(), domain = domain, https = https,
+                        sealedPassword = if (proto == Proto.NFS) "" else SecretBox.seal(pass))
+                    Servers.upsert(s); onDone()
+                    Nav.go(Route.Browse(s.rootUri(), s.name, s.id))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BrowseScreen(uri: String, title: String, serverId: String?) {
+    val t = LocalTokens.current
+    val ctx = LocalContext.current
+    val server = Servers.byId(serverId) ?: Servers.forUri(uri)
+    var entries by remember(uri) { mutableStateOf<List<NetEntry>?>(null) }
+    var error by remember(uri) { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var editLogin by remember { mutableStateOf(false) }
+    val webdav = server?.proto == Proto.WEBDAV || (uri.startsWith("http") && server == null)
+
+    LaunchedEffect(uri, attempt) {
+        entries = null; error = null
+        val r = if (webdav) WebDav.list(uri, server) else NetBrowser.list(ctx, uri, server)
+        r.onSuccess { entries = it }.onFailure { error = it.message ?: "Couldn't open this folder." }
+    }
+
+    val playable = entries.orEmpty().filter { it.kind == NetEntry.Kind.Video || it.kind == NetEntry.Kind.Audio }
+    fun play(e: NetEntry) = playQueue(ctx, playable.map { PlayItem(it.uri, it.name, server?.id) }, playable.indexOf(e).coerceAtLeast(0))
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = Space.xxxl + 48.dp),
+        verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        item {
+            val u = Uri.parse(uri)
+            ScreenHeader(Uri.decode(title), listOfNotNull(u.host, Uri.decode(u.path ?: "").trim('/').takeIf { it.isNotEmpty() }).joinToString("/"), onBack = { Nav.back() }) {
+                IconBtn(Icons.Rounded.Refresh, "Reload", tint = t.muted) { attempt++ }
+                if (playable.isNotEmpty()) IconBtn(Icons.Rounded.PlayArrow, "Play all", filled = true) { play(playable.first()) }
+            }
+        }
+        when {
+            error != null -> item {
+                EmptyState(Icons.Rounded.CloudOff, "Couldn't open this folder", error!!) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                        SecondaryButton("Try again", icon = Icons.Rounded.Refresh) { attempt++ }
+                        if (server != null) PrimaryButton("Edit login", icon = Icons.Rounded.Key) { editLogin = true }
+                    }
+                }
+            }
+            entries == null -> item {
+                Column(Modifier.fillMaxWidth().padding(top = Space.xxxl), horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = t.accent, strokeWidth = 3.dp)
+                    Spacer(Modifier.height(Space.m)); T("Opening…", Type.small, t.muted)
+                }
+            }
+            entries!!.isEmpty() -> item { EmptyState(Icons.Rounded.FolderOff, "Empty folder", "Nothing Reel can play is in here.") }
+            else -> items(entries!!.filter { it.kind != NetEntry.Kind.Other && it.kind != NetEntry.Kind.Subtitle }, key = { it.uri }) { e ->
+                val w = History.get(e.uri)
+                Row(Modifier.fillMaxWidth().card(Radius.md).clickable(onClickLabel = if (e.dir) "Open ${e.name}" else "Play ${e.name}") {
+                    if (e.dir) Nav.go(Route.Browse(e.uri, e.name, server?.id)) else play(e)
+                }.padding(Space.m), verticalAlignment = Alignment.CenterVertically) {
+                    val icon = when (e.kind) {
+                        NetEntry.Kind.Folder -> Icons.Rounded.Folder
+                        NetEntry.Kind.Video -> Icons.Rounded.Movie
+                        NetEntry.Kind.Audio -> Icons.Rounded.MusicNote
+                        else -> Icons.Rounded.Dns
+                    }
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radius.sm)).background(if (e.dir) t.accentSoft else t.row), contentAlignment = Alignment.Center) {
+                        Icon(icon, null, tint = if (e.dir) t.accentText else t.muted, modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(Modifier.width(Space.m))
+                    Column(Modifier.weight(1f)) {
+                        T(e.name, Type.bodyStrong, maxLines = 2)
+                        val meta = listOfNotNull(
+                            if (!e.dir) MediaKinds.ext(e.name).uppercase().ifEmpty { null } else null,
+                            Fmt.size(e.size).ifEmpty { null },
+                            w?.takeIf { it.progress > .02f }?.let { if (it.finished) "Watched" else "${Fmt.time(it.position)} of ${Fmt.time(it.length)}" },
+                        )
+                        if (meta.isNotEmpty()) T(meta.joinToString(" · "), Type.small, t.muted, maxLines = 1)
+                    }
+                    if (e.dir) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = t.faint)
+                }
+            }
+        }
+    }
+    if (editLogin && server != null) ServerSheet(server) { editLogin = false; attempt++ }
+}
