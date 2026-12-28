@@ -8,7 +8,13 @@
   /file/<name>                                        -> a local file from $MOCK_FILES with Range support (movie 11 uses
                                                          pookie.mp4 there when it exists: a plain MP4 like most IPTV films)
 
-Usage: python3 tools/mock-xtream.py [port]
+Logins (IPTV login test; any other pair is refused with auth 0):
+  demo / demo        works            nom3u / p+w&1 #   get.php answers 403, only the player_api catalogue works
+  old / old          account expired  html / html       get.php answers 200 with a web page, catalogue works
+  gone / gone        player_api answers 401
+
+Usage: python3 tools/mock-xtream.py [port]     $MOCK_HOST = address the device uses (default http://10.0.2.2:<port>;
+       with the emulator in airplane mode use adb reverse and MOCK_HOST=http://127.0.0.1:<port>). $MOCK_LOG=1 prints requests.
 """
 import json, os, sys, time
 from datetime import datetime, timezone, timedelta
@@ -16,7 +22,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8767
-HOST = "http://10.0.2.2:%d" % PORT
+HOST = os.environ.get("MOCK_HOST") or "http://10.0.2.2:%d" % PORT
+LOGINS = {"demo": "demo", "nom3u": "p+w&1 #", "html": "html", "old": "old"}
 TV = "https://test-videos.co.uk/vids"
 STREAMS = [
     "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
@@ -65,6 +72,20 @@ def xmltv():
 
 def api(q):
     a = q.get("action", [""])[0]
+    user = q.get("username", [""])[0]
+    if LOGINS.get(user) != q.get("password", [""])[0]: return {"user_info": {"auth": 0}}
+    if a == "get_live_categories": return [{"category_id": "1", "category_name": "US | Entertainment", "parent_id": 0}]
+    if a == "get_vod_categories": return [{"category_id": "5", "category_name": "VOD | English", "parent_id": 0}]
+    if a == "get_live_streams":
+        return [{"num": i + 1, "name": n, "stream_type": "live", "stream_id": c, "stream_icon": "", "epg_channel_id": t if c != 4 else None,
+                 "category_id": "1", "category_ids": [1], "tv_archive": 0} for i, (c, n, t) in enumerate(CHANNELS)]
+    if a == "get_vod_streams":
+        return [{"num": i + 1, "name": m[1], "stream_id": m[0], "stream_icon": None, "category_id": 5, "container_extension": "mp4"} for i, m in enumerate(MOVIES)]
+    if not a:
+        now = int(time.time())
+        return {"user_info": {"username": user, "auth": 1, "status": "Expired" if user == "old" else "Active",
+                              "exp_date": str(now - 3 * 86400 if user == "old" else now + 90 * 86400), "max_connections": "2", "active_cons": "0", "is_trial": "0"},
+                "server_info": {"url": "mock"}}
     if a == "get_vod_info":
         m = next((x for x in MOVIES if str(x[0]) == q.get("vod_id", [""])[0]), None)
         if not m: return {"info": [], "movie_data": {}}
@@ -90,7 +111,13 @@ class H(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query); p = u.path
-        if p == "/get.php": return self.send(m3u(), "audio/x-mpegurl")
+        user = q.get("username", [""])[0]
+        if os.environ.get("MOCK_LOG"): print(p, user, q.get("action", [""])[0], flush=True)
+        if user == "gone": self.send_response(401); self.end_headers(); return
+        if p == "/get.php":
+            if user == "nom3u": self.send_response(403); self.end_headers(); return
+            if user == "html": return self.send("<html>M3U downloads are disabled</html>", "text/html")
+            return self.send(m3u(), "audio/x-mpegurl")
         if p == "/xmltv.php": return self.send(xmltv(), "application/xml")
         if p == "/player_api.php": return self.send(json.dumps(api(q)), "application/json")
         files = os.environ.get("MOCK_FILES", "")

@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -49,12 +51,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 
+/** The three ways to add a playlist, in the order of the switch at the top of the sheet. */
+enum class AddMode(val label: String) { Link("Link"), Login("IPTV login"), File("File") }
+
 fun M3uEntry.toPlay() = PlayItem(url, title, opts = opts, keepHistory = false)
 
 @Composable
 fun PlaylistsScreen() {
     val t = LocalTokens.current
-    var adding by remember { mutableStateOf<Boolean?>(null) } // true = link, false = file
+    var adding by remember { mutableStateOf<AddMode?>(null) }
     var phone by remember { mutableStateOf(false) }
 
     // Lists saved before 1.2.1 have no breakdown yet: read them one by one in the background to fill it in.
@@ -64,21 +69,22 @@ fun PlaylistsScreen() {
     LazyVerticalGrid(GridCells.Adaptive(160.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = tabBarClearance()),
         horizontalArrangement = Arrangement.spacedBy(Space.m), verticalArrangement = Arrangement.spacedBy(Space.m)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            ScreenHeader("Playlists", "M3U files and links") {
+            ScreenHeader("Playlists", "IPTV logins, M3U links and files") {
                 IconBtn(Icons.Rounded.PhonelinkRing, "Add from your phone") { phone = true }
-                IconBtn(Icons.Rounded.Add, "Add a playlist", filled = true) { adding = true }
+                IconBtn(Icons.Rounded.Add, "Add a playlist", filled = true) { adding = AddMode.Link }
             }
         }
         if (Playlists.list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.fillMaxWidth().card(Radius.lg).padding(Space.l)) {
                 T("No playlists yet", Type.heading)
                 Spacer(Modifier.height(Space.xs))
-                T("Add an M3U link (like an IPTV list) or an .m3u file. Reel keeps a copy, so it opens straight away next time. Links are saved encrypted, because they often hold a login.",
+                T("Sign in with the server, user name and password from your IPTV provider, or add an M3U link or an .m3u file. Reel keeps a copy, so it opens straight away next time. Logins and links are saved encrypted.",
                     Type.small, t.muted)
                 Spacer(Modifier.height(Space.m))
                 Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                    PrimaryButton("Add a link", Modifier.fillMaxWidth(), icon = Icons.Rounded.Link) { adding = true }
-                    SecondaryButton("Choose a file", Modifier.fillMaxWidth(), icon = Icons.Rounded.FileOpen) { adding = false }
+                    PrimaryButton("IPTV login", Modifier.fillMaxWidth(), icon = Icons.Rounded.Key) { adding = AddMode.Login }
+                    SecondaryButton("Add a link", Modifier.fillMaxWidth(), icon = Icons.Rounded.Link) { adding = AddMode.Link }
+                    SecondaryButton("Choose a file", Modifier.fillMaxWidth(), icon = Icons.Rounded.FileOpen) { adding = AddMode.File }
                     // easiest on a TV: type the link or pick the file on a phone
                     SecondaryButton("Add from your phone", Modifier.fillMaxWidth(), icon = Icons.Rounded.PhonelinkRing) { phone = true }
                 }
@@ -179,22 +185,37 @@ private fun PlaylistCard(p: SavedPlaylist, onOpen: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddPlaylistSheet(startWithLink: Boolean, onDone: () -> Unit) {
+fun AddPlaylistSheet(start: AddMode, onDone: () -> Unit) {
     val t = LocalTokens.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var link by remember { mutableStateOf(startWithLink) }
+    var mode by remember { mutableStateOf(start) }
     var url by remember { mutableStateOf("") }
+    var server by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
 
     fun finish(r: Result<SavedPlaylist>) {
-        busy = false; job = null
-        r.onSuccess { onDone(); Nav.go(Route.Playlist(it.id)) }.onFailure { error = it.message ?: "Couldn't add this playlist." }
+        busy = false; job = null; checking = false
+        r.onSuccess { onDone(); Nav.go(Route.Playlist(it.id)); Playlists.note?.let { n -> Toast.makeText(ctx, n, Toast.LENGTH_LONG).show() } }.onFailure { error = it.message ?: "Couldn't add this playlist." }
     }
-    fun close() { job?.cancel(); job = null; busy = false; onDone() }
+    fun stop() { job?.cancel(); job = null; busy = false; checking = false }
+    fun close() { stop(); onDone() }
+    val loginReady = server.isNotBlank() && user.isNotBlank() && pass.isNotBlank()
+    fun signIn() {
+        if (busy || !loginReady) return
+        busy = true; checking = true; error = null
+        job = scope.launch {
+            val link = IptvLogin.signIn(server, user, pass)
+            checking = false
+            finish(link.fold({ Playlists.addUrl(it, name.trim()) }, { Result.failure(it) }))
+        }
+    }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         busy = true; error = null
@@ -208,25 +229,36 @@ fun AddPlaylistSheet(startWithLink: Boolean, onDone: () -> Unit) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl).padding(bottom = Space.xxl).imePadding(),
             verticalArrangement = Arrangement.spacedBy(Space.m)) {
             T("Add a playlist", Type.title)
-            Segmented(listOf(true, false), link, { if (it) "Link" else "File" }) { link = it; error = null }
-            if (link) {
+            Segmented(AddMode.entries, mode, { it.label }) { if (!busy) { mode = it; error = null } }
+            if (mode == AddMode.Login) {
+                Field("Server", server, { v ->
+                    error = null
+                    // a whole IPTV link pasted here: take the login out of it
+                    val c = Xtream.creds(v.trim())
+                    if (c != null) { server = c.base; user = c.user; pass = c.pass } else server = v.trim()
+                }, placeholder = "http://example.com:8080", keyboard = KeyboardType.Uri, ime = ImeAction.Next)
+                Field("User name", user, { user = it; error = null }, ime = ImeAction.Next)
+                Field("Password", pass, { pass = it; error = null }, password = true, ime = ImeAction.Done, onDone = { signIn() },
+                    helper = "Your IPTV provider gives you these three. They're saved encrypted on this device.")
+            } else if (mode == AddMode.Link) {
                 Field("Playlist link", url, { url = it.trim(); error = null }, placeholder = "http://…/playlist.m3u", keyboard = KeyboardType.Uri,
-                    helper = "M3U and M3U8 links, including IPTV lists (get.php?…type=m3u_plus). Saved encrypted on this phone.")
+                    helper = "M3U and M3U8 links, including IPTV lists (get.php?…type=m3u_plus). Saved encrypted on this device.")
             } else {
                 T("Pick an .m3u or .m3u8 file. Reel keeps its own copy, so the playlist stays even if the file is moved.", Type.small, t.muted)
             }
-            Field("Name (optional)", name, { name = it }, placeholder = if (link) "Taken from the link" else "Taken from the file name")
+            Field("Name (optional)", name, { name = it }, placeholder = when (mode) { AddMode.Link -> "Taken from the link"; AddMode.Login -> "Taken from the server"; AddMode.File -> "Taken from the file name" })
             error?.let { T(it, Type.small, t.bad) }
             if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
                 LinearProgressIndicator(Modifier.weight(1f).clip(RoundedCornerShape(Radius.pill)), color = t.accent, trackColor = t.row)
                 Spacer(Modifier.width(Space.m))
-                T(Playlists.progress ?: "Working…", Type.small, t.muted, maxLines = 1)
+                T(if (checking) "Checking the login…" else Playlists.progress ?: "Working…", Type.small, t.muted, maxLines = 1)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
-                SecondaryButton(if (busy) "Stop" else "Cancel", Modifier.weight(1f)) { if (busy) { job?.cancel(); job = null; busy = false } else close() }
+                SecondaryButton(if (busy) "Stop" else "Cancel", Modifier.weight(1f)) { if (busy) stop() else close() }
                 if (busy) Box(Modifier.weight(1f).height(48.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp, color = t.accent)
-                } else if (link) PrimaryButton("Add", Modifier.weight(1f), icon = Icons.Rounded.Download, enabled = url.contains("://")) {
+                } else if (mode == AddMode.Login) PrimaryButton("Sign in", Modifier.weight(1f), icon = Icons.AutoMirrored.Rounded.Login, enabled = loginReady) { signIn() }
+                else if (mode == AddMode.Link) PrimaryButton("Add", Modifier.weight(1f), icon = Icons.Rounded.Download, enabled = url.contains("://")) {
                     busy = true; error = null
                     job = scope.launch { finish(Playlists.addUrl(url, name.trim())) }
                 } else PrimaryButton("Choose file", Modifier.weight(1f), icon = Icons.Rounded.FileOpen) { pick.launch(arrayOf("*/*")) }

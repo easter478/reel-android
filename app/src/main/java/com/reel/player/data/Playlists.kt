@@ -550,6 +550,8 @@ object Playlists {
 
     /** What a long add/update/open is doing right now ("Downloading 120 MB…"), for the UI. */
     var progress by mutableStateOf<String?>(null); private set
+    /** Something worth telling once after an add ("shows aren't included"); the Add sheet shows and clears it. */
+    @Volatile var note: String? = null
     /** The playlist being read from disk right now, so its card can show progress. */
     var readingId by mutableStateOf<String?>(null); private set
     /** One big list in memory at a time: reads wait for each other instead of doubling the memory. */
@@ -579,6 +581,7 @@ object Playlists {
     /** Adds a playlist from a link: downloads it now and keeps a copy. No size limit. */
     suspend fun addUrl(url: String, name: String): Result<SavedPlaylist> = withContext(Dispatchers.IO) {
         val job = coroutineContext.job
+        note = null
         runCatching {
             val old = list.firstOrNull { it.isUrl && it.source == url }
             val p = old?.copy(updated = System.currentTimeMillis(), name = name.ifBlank { old.name })
@@ -590,6 +593,7 @@ object Playlists {
     /** Adds a playlist from a file (content:// or file://): it's copied, so it stays even if the file moves. */
     suspend fun addFile(uri: Uri, name: String): Result<SavedPlaylist> = withContext(Dispatchers.IO) {
         val job = coroutineContext.job
+        note = null
         runCatching {
             val old = list.firstOrNull { !it.isUrl && it.source == uri.toString() }
             val p = old?.copy(updated = System.currentTimeMillis()) ?: SavedPlaylist(name = name, sealedSource = SecretBox.seal(uri.toString()), isUrl = false)
@@ -698,6 +702,16 @@ object Playlists {
         val call = http.newCall(req)
         job.invokeOnCompletion { if (it != null) call.cancel() }
         call.execute().use { r ->
+            // an IPTV login whose provider switched the M3U download off: read the service's own catalogue instead
+            val creds = Xtream.creds(url)
+            if (creds != null && !(r.isSuccessful && r.body.source().let { s -> s.request(512); s.buffer.snapshot(minOf(s.buffer.size, 512L).toInt()).utf8().contains("#EXT") })) {
+                val n = IptvLogin.writeM3u(creds, out, job) { progress = it }
+                if (n > 0) {
+                    note = "TV shows aren't included: this provider doesn't offer its full list."
+                    AppLog.w("Playlist", "${AppLog.link(url)} doesn't offer the M3U download, so Reel read the channels and films from the service itself. Shows aren't included.")
+                    return
+                }
+            }
             if (!r.isSuccessful) error(when (r.code) {
                 401, 403 -> "The server refused the link (${r.code}). Check the login in it."
                 404 -> "Nothing was found at this link (404)."

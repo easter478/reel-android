@@ -242,7 +242,8 @@ fun SecondaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVect
 /** Labelled text field on a low-alpha tint (label always visible, never placeholder-only). */
 @Composable
 fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "", password: Boolean = false,
-          keyboard: KeyboardType = KeyboardType.Text, helper: String? = null) {
+          keyboard: KeyboardType = KeyboardType.Text, helper: String? = null,
+          ime: androidx.compose.ui.text.input.ImeAction = androidx.compose.ui.text.input.ImeAction.Default, onDone: (() -> Unit)? = null) {
     val t = LocalTokens.current
     var show by remember { mutableStateOf(false) }
     TvTextInput { tvField, selected ->
@@ -255,7 +256,8 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Mo
                 if (value.isEmpty() && placeholder.isNotEmpty()) T(placeholder, Type.body, t.muted, maxLines = 1)
                 BasicTextField(value, onChange, singleLine = true, textStyle = Type.body.copy(color = t.text), cursorBrush = SolidColor(t.accent),
                     visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
-                    keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, autoCorrectEnabled = false),
+                    keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, autoCorrectEnabled = false, imeAction = ime),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { defaultKeyboardAction(androidx.compose.ui.text.input.ImeAction.Done); onDone?.invoke() }),
                     modifier = Modifier.fillMaxWidth().then(tvField))
             }
             if (password) IconBtn(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (show) "Hide password" else "Show password",

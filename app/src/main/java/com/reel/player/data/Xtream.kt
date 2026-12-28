@@ -22,6 +22,7 @@ object Xtream {
     data class Creds(val base: String, val user: String, val pass: String) {
         fun api(action: String, vararg params: Pair<String, String>) =
             "$base/player_api.php?username=${enc(user)}&password=${enc(pass)}&action=$action" + params.joinToString("") { "&${it.first}=${enc(it.second)}" }
+        fun login() = "$base/player_api.php?username=${enc(user)}&password=${enc(pass)}"
         fun xmltv() = "$base/xmltv.php?username=${enc(user)}&password=${enc(pass)}"
         private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
     }
@@ -43,7 +44,7 @@ object Xtream {
 
     /** Login and server from an item link, or null when the link isn't in the Xtream layout. */
     fun creds(url: String): Creds? {
-        LINK.find(url)?.let { m -> return Creds(m.groupValues[1], m.groupValues[2], m.groupValues[3]) }
+        LINK.find(url)?.let { m -> return Creds(m.groupValues[1], android.net.Uri.decode(m.groupValues[2]), android.net.Uri.decode(m.groupValues[3])) }
         GET_PHP.find(url)?.let { m ->
             val q = m.groupValues[2].split('&').associate { it.substringBefore('=') to android.net.Uri.decode(it.substringAfter('=', "")) }
             val u = q["username"]; val p = q["password"]

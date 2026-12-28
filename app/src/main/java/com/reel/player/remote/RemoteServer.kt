@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.reel.player.data.Epg
+import com.reel.player.data.IptvLogin
 import com.reel.player.data.PlKind
 import com.reel.player.data.PlaylistData
 import com.reel.player.data.Playlists
@@ -263,13 +264,8 @@ object RemoteServer {
     }
 
     private suspend fun addXtream(server: String, user: String, pass: String, name: String): JSONObject {
-        if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) error("Fill in the server, user name and password.")
-        var base = server.trimEnd('/')
-        if (!base.startsWith("http://") && !base.startsWith("https://")) base = "http://$base"
-        val h = Uri.parse(base)
-        if (h.host.isNullOrEmpty()) error("That server address doesn't look right.")
-        val url = "$base/get.php?username=${Uri.encode(user)}&password=${Uri.encode(pass)}&type=m3u_plus&output=ts"
-        return addUrl(url, name.ifEmpty { h.host ?: "IPTV" })
+        val url = IptvLogin.signIn(server, user, pass).getOrElse { error(it.message ?: "Couldn't sign in to this server.") }
+        return addUrl(url, name.ifEmpty { Uri.parse(url).host ?: "IPTV" })
     }
 
     private suspend fun addFile(r: Req): JSONObject {
