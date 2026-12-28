@@ -79,11 +79,13 @@ object Servers {
 
     fun upsert(s: Server) {
         val i = list.indexOfFirst { it.id == s.id }
+        list.getOrNull(i)?.let { o -> if (o.rootUri() != s.rootUri() || o.user != s.user || o.domain != s.domain || o.password != s.password) NetLibrary.changed(s.id) }
         if (i >= 0) list[i] = s else list += s
         save()
     }
 
-    fun remove(id: String) { list.removeAll { it.id == id }; save() }
+    fun remove(id: String) { NetLibrary.forget(id); list.removeAll { it.id == id }; save() }
     fun byId(id: String?) = list.firstOrNull { it.id == id }
-    fun forUri(uri: String) = list.firstOrNull { it.owns(uri) }
+    /** The saved server a link belongs to: the closest address when one computer is saved more than once. */
+    fun forUri(uri: String) = list.filter { it.owns(uri) }.let { l -> l.filter { uri.startsWith(it.rootUri(), true) }.maxByOrNull { it.rootUri().length } ?: l.firstOrNull() }
 }

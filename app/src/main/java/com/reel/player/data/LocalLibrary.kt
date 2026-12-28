@@ -23,6 +23,8 @@ data class LocalItem(
     val folderPath: String,
     val audio: Boolean,
     val artist: String? = null,
+    /** Set for videos on a saved network server. */
+    val serverId: String? = null,
 ) {
     val title: String get() = name.substringBeforeLast('.')
     /** What the player opens: a file path when we have one (lets libVLC find sidecar subtitles), else the content uri. */

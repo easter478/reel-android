@@ -109,6 +109,16 @@ private fun PlaylistCard(p: SavedPlaylist, onOpen: () -> Unit) {
     var checking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val reading = Playlists.readingId == p.id
+    var backingUp by remember { mutableStateOf(false) }
+    val saving = Playlists.backup?.takeIf { it.first == p.id }?.second
+    fun told(r: Result<String>) = r.onSuccess { Toast.makeText(ctx, "Saved $it", Toast.LENGTH_LONG).show() }
+        .onFailure { Toast.makeText(ctx, "The backup didn't work: ${it.message ?: "couldn't write the file."}", Toast.LENGTH_LONG).show() }
+    val pickPlace = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { u -> if (u != null) Playlists.startBackup(p, u) { told(it) } }
+    // Android 9 (older Fire TV) asks before an app may write to Downloads
+    val mayWrite = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) Playlists.startBackup(p, null) { told(it) } else Toast.makeText(ctx, "Reel needs that permission to write to Downloads.", Toast.LENGTH_LONG).show()
+    }
+    fun toDownloads() { if (android.os.Build.VERSION.SDK_INT >= 29) Playlists.startBackup(p, null) { told(it) } else mayWrite.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) }
     val spotSrc = remember { MutableInteractionSource() }
     Spot(spotSrc) {
     val t = LocalTokens.current
@@ -121,13 +131,13 @@ private fun PlaylistCard(p: SavedPlaylist, onOpen: () -> Unit) {
                     Icon(if (p.isUrl) Icons.Rounded.LiveTv else Icons.AutoMirrored.Rounded.PlaylistPlay, null, tint = t.onAccent, modifier = Modifier.size(22.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                if (busy || reading) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                if (busy || reading || saving != null) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = t.accent)
                 } else IconBtn(Icons.Rounded.MoreVert, "Options for ${p.name}", tint = t.muted) { menu = true }
             }
             Spacer(Modifier.weight(1f))
             T(p.name, Type.bodyStrong, maxLines = 1)
-            T(if (busy || reading) Playlists.progress ?: "Updating…" else "${Fmt.compact(p.count)} items · ${Fmt.ago(p.updated).lowercase()}", Type.small, t.muted, maxLines = 1)
+            T(if (saving != null) saving else if (busy || reading) Playlists.progress ?: "Updating…" else "${Fmt.compact(p.count)} items · ${Fmt.ago(p.updated).lowercase()}", Type.small, t.muted, maxLines = 1)
             Spacer(Modifier.height(Space.xs))
             val st = p.stats
             if (st == null) T(if (reading) "Counting what's inside…" else "Open once to see what's inside", Type.caption, t.muted, maxLines = 2)
@@ -157,12 +167,30 @@ private fun PlaylistCard(p: SavedPlaylist, onOpen: () -> Unit) {
                     busy = false
                 }
             })
+            MenuItem({ T("Back up M3U file") }, leadingIcon = { Icon(Icons.Rounded.SaveAlt, null, tint = LocalTokens.current.muted) }, onClick = { menu = false; backingUp = true })
             MenuItem({ T("Check validity") }, leadingIcon = { Icon(Icons.Rounded.FactCheck, null, tint = LocalTokens.current.muted) }, onClick = { menu = false; checking = true })
             MenuItem({ T("Rename") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = LocalTokens.current.muted) }, onClick = { menu = false; renaming = true })
             MenuItem({ T("Remove", color = LocalTokens.current.bad) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = LocalTokens.current.bad) }, onClick = { menu = false; confirm = true })
         }
     }
     }
+    if (backingUp) AlertDialog(
+        onDismissRequest = { backingUp = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.xl),
+        icon = { Icon(Icons.Rounded.SaveAlt, null, tint = t.accentText) },
+        title = { T("Back up ${p.name}?", Type.title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                T(listOfNotNull("${"%,d".format(p.count)} items", Fmt.size(Playlists.backupSize(p)).ifEmpty { null }?.let { "about $it" }).joinToString(", ") +
+                    (if (Tv.on) ". It's saved in Downloads, in the Reel folder." else ". You choose where the .m3u file goes."), Type.small, t.text)
+                T("IPTV links usually have your login in them, so keep the file private. To bring it back, add it with + › File.", Type.small, t.muted)
+            }
+        },
+        confirmButton = { DialogButton({
+            backingUp = false
+            if (Tv.on) toDownloads() else runCatching { pickPlace.launch(Playlists.backupName(p)) }.onFailure { toDownloads() }
+        }) { T(if (Tv.on) "Save" else "Choose place", Type.bodyStrong, LocalTokens.current.accentText) } },
+        dismissButton = { DialogButton({ backingUp = false }) { T("Cancel", Type.bodyStrong, LocalTokens.current.muted) } },
+    )
     if (checking) ValidityDialog(listOf(p)) { checking = false }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.xl),
@@ -248,10 +276,18 @@ fun AddPlaylistSheet(start: AddMode, onDone: () -> Unit) {
             }
             Field("Name (optional)", name, { name = it }, placeholder = when (mode) { AddMode.Link -> "Taken from the link"; AddMode.Login -> "Taken from the server"; AddMode.File -> "Taken from the file name" })
             error?.let { T(it, Type.small, t.bad) }
-            if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
-                LinearProgressIndicator(Modifier.weight(1f).clip(RoundedCornerShape(Radius.pill)), color = t.accent, trackColor = t.row)
-                Spacer(Modifier.width(Space.m))
-                T(if (checking) "Checking the login…" else Playlists.progress ?: "Working…", Type.small, t.muted, maxLines = 1)
+            if (busy) {
+                // a running clock, so a provider that takes a minute or two to send a huge list doesn't look stuck
+                var secs by remember { mutableIntStateOf(0) }
+                LaunchedEffect(Unit) { while (true) { delay(1000); secs++ } }
+                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.pill)), color = t.accent, trackColor = t.row)
+                    Row {
+                        T(if (checking) "Checking the login…" else Playlists.progress ?: "Starting…", Type.small, t.text, Modifier.weight(1f), maxLines = 1)
+                        T("%d:%02d".format(secs / 60, secs % 60), Type.small, t.muted)
+                    }
+                    if (secs >= 15) T("Some providers need a minute or two to send a big list. Keep Reel open until it's done.", Type.small, t.muted)
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
                 SecondaryButton(if (busy) "Stop" else "Cancel", Modifier.weight(1f)) { if (busy) stop() else close() }

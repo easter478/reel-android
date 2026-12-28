@@ -56,22 +56,26 @@ val LibLayout.icon: ImageVector get() = when (this) {
     LibLayout.Peek -> Icons.Rounded.Swipe
 }
 
-/** The layout picker: an icon button that opens the list of layouts. */
+/** The layout for videos on servers. The Network tab has no Spotlight: its pinned preview would push the servers down. */
+fun netLayout(tab: Boolean) = Prefs.netLayout.let { if (tab && it == LibLayout.Spotlight) LibLayout.Big else it }
+
+/** The layout picker: an icon button that opens the list of layouts. [net]: for videos on servers, which have one picture each. */
 @Composable
-fun LayoutButton() {
+fun LayoutButton(net: Boolean = false, tab: Boolean = false) {
+    val current = if (net) netLayout(tab) else Prefs.libraryLayout
     val t = LocalTokens.current
     var open by remember { mutableStateOf(false) }
     Box {
-        IconBtn(Prefs.libraryLayout.icon, "Layout: ${Prefs.libraryLayout.label}", tint = t.muted) { open = true }
+        IconBtn(current.icon, "Layout: ${current.label}", tint = t.muted) { open = true }
         DropdownMenu(open, { open = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.md),
             border = androidx.compose.foundation.BorderStroke(1.dp, t.hairline)) {
-            LibLayout.entries.forEach { l ->
-                val on = l == Prefs.libraryLayout
+            (if (net) LibLayout.stills.filter { !tab || it != LibLayout.Spotlight } else LibLayout.entries).forEach { l ->
+                val on = l == current
                 MenuItem(
                     text = { Column { T(l.label, Type.bodyStrong, if (on) LocalTokens.current.accentText else LocalTokens.current.text); T(l.hint, Type.small, LocalTokens.current.muted, maxLines = 1) } },
                     leadingIcon = { Icon(l.icon, null, tint = if (on) LocalTokens.current.accentText else LocalTokens.current.muted) },
                     trailingIcon = { if (on) Icon(Icons.Rounded.Check, null, tint = LocalTokens.current.accentText) },
-                    onClick = { Prefs.putLibraryLayout(l); open = false })
+                    onClick = { if (net) Prefs.putNetLayout(l) else Prefs.putLibraryLayout(l); open = false })
             }
         }
     }
@@ -126,7 +130,7 @@ private fun startOfDay(c: Calendar) = (c.clone() as Calendar).apply { set(Calend
  * top. Spotlight pins its big preview above the list. Music always shows as rows.
  */
 @Composable
-fun LibraryGrid(list: List<LocalItem>, layout: LibLayout, bottom: androidx.compose.ui.unit.Dp, state: LazyGridState = rememberLazyGridState(), header: LazyGridScope.() -> Unit) {
+fun LibraryGrid(list: List<LocalItem>, layout: LibLayout, bottom: androidx.compose.ui.unit.Dp, state: LazyGridState = rememberLazyGridState(), byDate: Boolean = Prefs.librarySort == LibSort.Date, header: LazyGridScope.() -> Unit) {
     val ctx = LocalContext.current
     val videos = list.filter { !it.audio }
     val spot = layout == LibLayout.Spotlight && videos.isNotEmpty()
@@ -151,18 +155,17 @@ fun LibraryGrid(list: List<LocalItem>, layout: LibLayout, bottom: androidx.compo
         ) {
             header()
             when (layout) {
-                LibLayout.Grid -> items(list, key = { it.uri.toString() }) { v -> val i = list.indexOf(v); if (v.audio) MediaRow(v) { play(ctx, list, i) } else VideoCard(v) { play(ctx, list, i) } }
-                LibLayout.List -> items(list, key = { it.uri.toString() }) { v -> MediaRow(v) { play(ctx, list, list.indexOf(v)) } }
-                LibLayout.Big -> items(list, key = { it.uri.toString() }) { v -> val i = list.indexOf(v); if (v.audio) MediaRow(v) { play(ctx, list, i) } else BigCard(v) { play(ctx, list, i) } }
-                LibLayout.Strip -> items(list, key = { it.uri.toString() }) { v -> val i = list.indexOf(v); if (v.audio) MediaRow(v) { play(ctx, list, i) } else StripCard(v) { at -> play(ctx, list, i, at) } }
-                LibLayout.Peek -> items(list, key = { it.uri.toString() }) { v -> val i = list.indexOf(v); if (v.audio) MediaRow(v) { play(ctx, list, i) } else PeekCard(v) { at -> play(ctx, list, i, at) } }
-                LibLayout.Spotlight -> items(list, key = { it.uri.toString() }) { v ->
-                    val i = list.indexOf(v)
+                LibLayout.Grid -> itemsIndexed(list, key = { _, v -> v.uri.toString() }) { i, v -> if (v.audio) MediaRow(v) { play(ctx, list, i) } else VideoCard(v) { play(ctx, list, i) } }
+                LibLayout.List -> itemsIndexed(list, key = { _, v -> v.uri.toString() }) { i, v -> MediaRow(v) { play(ctx, list, i) } }
+                LibLayout.Big -> itemsIndexed(list, key = { _, v -> v.uri.toString() }) { i, v -> if (v.audio) MediaRow(v) { play(ctx, list, i) } else BigCard(v) { play(ctx, list, i) } }
+                LibLayout.Strip -> itemsIndexed(list, key = { _, v -> v.uri.toString() }) { i, v -> if (v.audio) MediaRow(v) { play(ctx, list, i) } else StripCard(v) { at -> play(ctx, list, i, at) } }
+                LibLayout.Peek -> itemsIndexed(list, key = { _, v -> v.uri.toString() }) { i, v -> if (v.audio) MediaRow(v) { play(ctx, list, i) } else PeekCard(v) { at -> play(ctx, list, i, at) } }
+                LibLayout.Spotlight -> itemsIndexed(list, key = { _, v -> v.uri.toString() }) { i, v ->
                     if (v.audio) MediaRow(v) { play(ctx, list, i) }
                     else SpotRow(v, i == spotIdx) { if (i == spotIdx) play(ctx, list, i) else spotKey = v.uri.toString() }
                 }
                 LibLayout.Mosaic -> {
-                    val cells = mosaicCells(list, Prefs.librarySort == LibSort.Date)
+                    val cells = mosaicCells(list, byDate)
                     items(cells.size, key = { n -> when (val c = cells[n]) { is Cell.Head -> "h:" + c.label; is Cell.Video -> list[c.i].uri.toString() } },
                         span = { n -> val c = cells[n]; if (c is Cell.Head || (c is Cell.Video && c.tile == Tile.Wide)) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { n ->
                         when (val c = cells[n]) {

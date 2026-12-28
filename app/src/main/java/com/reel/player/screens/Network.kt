@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,16 +42,30 @@ fun NetworkScreen() {
     var editing by remember { mutableStateOf<Server?>(null) }
     var adding by remember { mutableStateOf(false) }
     var url by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
     DisposableEffect(Unit) { Discovery.start(ctx); onDispose { Discovery.stop() } }
+    KeepServersFresh()
+    val servers = Servers.list.toList()
+    val videos = rememberNetItems(servers, query)
+    val grid = rememberLazyGridState()
+    LaunchedEffect(searching) { if (searching) grid.animateScrollToItem(0) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = tabBarClearance()),
-        verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    // the servers' videos come last, below everything that was already on this tab
+    LibraryGrid(videos, if (servers.isEmpty()) LibLayout.Grid else netLayout(tab = true), tabBarClearance(), grid, byDate = false) {
+        fun item(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
         item {
-            ScreenHeader("Network", "SMB · NFS · WebDAV · DLNA") {
-                IconBtn(Icons.Rounded.Add, "Add a server", filled = true) { adding = true }
+            Column {
+                ScreenHeader("Network", "SMB · NFS · WebDAV · DLNA") {
+                    if (servers.isNotEmpty()) IconBtn(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, if (searching) "Close search" else "Search your servers") {
+                        searching = !searching; if (!searching) query = "" }
+                    IconBtn(Icons.Rounded.Add, "Add a server", filled = true) { adding = true }
+                }
+                if (searching) SearchField(query, { query = it }, "Video or folder name", Modifier.padding(bottom = Space.s))
             }
         }
 
+        if (query.isBlank()) {
         item { SectionLabel("Saved") }
         if (Servers.list.isEmpty()) item {
             Column(Modifier.fillMaxWidth().card(Radius.lg).padding(Space.l)) {
@@ -99,6 +115,8 @@ fun NetworkScreen() {
                 }
             }
         }
+        }
+        if (servers.isNotEmpty()) netVideos(servers, videos, query, tab = true)
     }
 
     if (adding || editing != null) ServerSheet(editing) { adding = false; editing = null }
@@ -111,7 +129,8 @@ private fun ServerRow(s: Server, onEdit: () -> Unit, onOpen: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     Box {
         RowItem(protoIcon(s.proto), s.name,
-            listOf(s.proto.label, s.host + (if (s.path.isNotBlank() && s.proto != Proto.DLNA) "/" + s.path.trim('/') else ""), s.user.ifEmpty { "guest" }).joinToString(" · "),
+            listOfNotNull(s.proto.label, s.host + (if (s.path.isNotBlank() && s.proto != Proto.DLNA) "/" + s.path.trim('/') else ""), s.user.ifEmpty { "guest" },
+                NetLibrary.of(s.id).videos.size.takeIf { it > 0 }?.let { "%,d video%s".format(it, if (it == 1) "" else "s") }).joinToString(" · "),
             trailing = { IconBtn(Icons.Rounded.MoreVert, "Server options", tint = t.muted) { menu = true } }, onClick = onOpen)
         DropdownMenu(menu, { menu = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.md),
             border = androidx.compose.foundation.BorderStroke(1.dp, t.hairline), modifier = Modifier.align(Alignment.CenterEnd)) {
@@ -122,7 +141,7 @@ private fun ServerRow(s: Server, onEdit: () -> Unit, onOpen: () -> Unit) {
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.xl),
         title = { T("Remove ${s.name}?", Type.title) },
-        text = { T("Its saved login is deleted from this phone. Files on the server are not touched.", Type.small, t.muted) },
+        text = { T("Its saved login and the list of its videos are deleted from this phone. Files on the server are not touched.", Type.small, t.muted) },
         confirmButton = { DialogButton({ Servers.remove(s.id); confirm = false }) { T("Remove", Type.bodyStrong, LocalTokens.current.bad) } },
         dismissButton = { DialogButton({ confirm = false }) { T("Cancel", Type.bodyStrong, LocalTokens.current.muted) } },
     )
@@ -181,6 +200,9 @@ fun BrowseScreen(uri: String, title: String, serverId: String?) {
     val t = LocalTokens.current
     val ctx = LocalContext.current
     val server = Servers.byId(serverId) ?: Servers.forUri(uri)
+    // a saved server opens on all its videos; its folders are one tap away
+    val root = server != null && uri.trimEnd('/').equals(server.rootUri().trimEnd('/'), true)
+    if (root && Prefs.netVideos) { ServerVideosScreen(server!!); return }
     var entries by remember(uri) { mutableStateOf<List<NetEntry>?>(null) }
     var error by remember(uri) { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -200,11 +222,12 @@ fun BrowseScreen(uri: String, title: String, serverId: String?) {
         verticalArrangement = Arrangement.spacedBy(Space.s)) {
         item {
             val u = Uri.parse(uri)
-            ScreenHeader(Uri.decode(title), listOfNotNull(u.host, Uri.decode(u.path ?: "").trim('/').takeIf { it.isNotEmpty() }).joinToString("/"), onBack = { Nav.back() }) {
+            ScreenHeader(com.reel.player.net.plainName(title), listOfNotNull(u.host, (u.path ?: "").trim('/').takeIf { it.isNotEmpty() }).joinToString("/"), onBack = { Nav.back() }) {
                 IconBtn(Icons.Rounded.Refresh, "Reload", tint = t.muted) { attempt++ }
                 if (playable.isNotEmpty()) IconBtn(Icons.Rounded.PlayArrow, "Play all", filled = true) { play(playable.first()) }
             }
         }
+        if (root) item { ServerViewSwitch() }
         when {
             error != null -> item {
                 EmptyState(Icons.Rounded.CloudOff, "Couldn't open this folder", error!!) {
@@ -232,7 +255,11 @@ fun BrowseScreen(uri: String, title: String, serverId: String?) {
                         NetEntry.Kind.Audio -> Icons.Rounded.MusicNote
                         else -> Icons.Rounded.Dns
                     }
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radius.sm)).background(if (e.dir) t.accentSoft else t.row), contentAlignment = Alignment.Center) {
+                    if (e.kind == NetEntry.Kind.Video) Box(Modifier.width(96.dp).aspectRatio(16 / 9f).clip(RoundedCornerShape(Radius.sm))) {
+                        Thumb(Uri.parse(e.uri).takeIf { com.reel.player.net.NetThumbs.handles(it) }, icon, Modifier.fillMaxSize(), cycle = false)
+                        if (w != null && w.progress > .02f) ProgressLine(w.progress, Modifier.align(Alignment.BottomStart))
+                    }
+                    else Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radius.sm)).background(if (e.dir) t.accentSoft else t.row), contentAlignment = Alignment.Center) {
                         Icon(icon, null, tint = if (e.dir) t.accentText else t.muted, modifier = Modifier.size(22.dp))
                     }
                     Spacer(Modifier.width(Space.m))

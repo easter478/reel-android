@@ -44,7 +44,7 @@ import com.reel.player.ui.*
 import kotlinx.coroutines.launch
 
 
-fun LocalItem.toPlay() = PlayItem(playUri, name)
+fun LocalItem.toPlay() = PlayItem(playUri, name, serverId)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -174,11 +174,12 @@ private fun ContinueCard(w: Watched) {
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     val local = w.uri.startsWith("file://") || w.uri.startsWith("content://")
+    val picture = local || (Servers.forUri(w.uri) != null)
     Box {
         Column(Modifier.width(220.dp).card(Radius.md).combinedClickable(onClick = { playQueue(ctx, listOf(PlayItem(w.uri, w.title, w.serverId)), 0) },
             onLongClick = { menu = true }, onClickLabel = "Resume ${w.title}")) {
             Box(Modifier.fillMaxWidth().aspectRatio(16 / 9f)) {
-                Thumb(if (local && !w.audioOnly) Uri.parse(w.uri) else null, null, Modifier.fillMaxSize())
+                Thumb(if (picture && !w.audioOnly) Uri.parse(w.uri) else null, null, Modifier.fillMaxSize())
                 val where = if (w.audioOnly) "Music" else if (local) null else Discovery.protoOf(w.uri)?.label ?: Uri.parse(w.uri).scheme?.uppercase()
                 where?.let { Badge(it, Modifier.align(Alignment.TopStart).padding(6.dp)) }
                 Box(Modifier.align(Alignment.Center).size(44.dp).clip(CircleShape).background(Cinema.pill), contentAlignment = Alignment.Center) {

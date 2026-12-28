@@ -11,6 +11,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -550,6 +553,11 @@ object Playlists {
 
     /** What a long add/update/open is doing right now ("Downloading 120 MB…"), for the UI. */
     var progress by mutableStateOf<String?>(null); private set
+    /** The add or update on screen now. Only it may change [progress]: a background read or an attempt that was just
+     *  stopped would otherwise wipe its text. */
+    @Volatile private var front: Job? = null
+    private fun say(job: Job, text: String) { if (front == null || front === job) progress = text }
+    private fun hush(job: Job) { if (front == null || front === job) { front = null; progress = null } }
     /** Something worth telling once after an add ("shows aren't included"); the Add sheet shows and clears it. */
     @Volatile var note: String? = null
     /** The playlist being read from disk right now, so its card can show progress. */
@@ -580,19 +588,19 @@ object Playlists {
 
     /** Adds a playlist from a link: downloads it now and keeps a copy. No size limit. */
     suspend fun addUrl(url: String, name: String): Result<SavedPlaylist> = withContext(Dispatchers.IO) {
-        val job = coroutineContext.job
+        val job = coroutineContext.job; front = job
         note = null
         runCatching {
             val old = list.firstOrNull { it.isUrl && it.source == url }
             val p = old?.copy(updated = System.currentTimeMillis(), name = name.ifBlank { old.name })
                 ?: SavedPlaylist(name = name.ifBlank { nameFromUrl(url) }, sealedSource = SecretBox.seal(url), isUrl = true)
             store(p, url, job) { tmp -> download(url, tmp, job) }
-        }.also { done(it); logResult("Added", name.ifBlank { nameFromUrl(url) }, url, it) }
+        }.also { done(it, job); logResult("Added", name.ifBlank { nameFromUrl(url) }, url, it) }
     }
 
     /** Adds a playlist from a file (content:// or file://): it's copied, so it stays even if the file moves. */
     suspend fun addFile(uri: Uri, name: String): Result<SavedPlaylist> = withContext(Dispatchers.IO) {
-        val job = coroutineContext.job
+        val job = coroutineContext.job; front = job
         note = null
         runCatching {
             val old = list.firstOrNull { !it.isUrl && it.source == uri.toString() }
@@ -600,14 +608,75 @@ object Playlists {
             store(p, if (uri.scheme == "file") uri.toString() else null, job) { tmp ->
                 ctx.contentResolver.openInputStream(uri)?.use { copy(it, tmp, -1, job, "Copying") } ?: error("Couldn't read this file.")
             }
-        }.also { done(it); logResult("Added", name, null, it) }
+        }.also { done(it, job); logResult("Added", name, null, it) }
     }
 
     /** Downloads a link playlist again. */
     suspend fun refresh(p: SavedPlaylist): Result<SavedPlaylist> = withContext(Dispatchers.IO) {
-        val job = coroutineContext.job
+        val job = coroutineContext.job; front = job
         runCatching { val url = p.source; store(p.copy(updated = System.currentTimeMillis()), url, job) { tmp -> download(url, tmp, job) } }
-            .also { done(it); logResult("Updated", p.name, p.source, it) }
+            .also { done(it, job); logResult("Updated", p.name, p.source, it) }
+    }
+
+    // ── backup: Reel's copy of a playlist, written out as a normal .m3u file ──
+
+    private val saver = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** The playlist being backed up and how far it is, for its card. */
+    var backup by mutableStateOf<Pair<String, String>?>(null); private set
+
+    /** About how big the backup of [p] will be, in bytes. */
+    fun backupSize(p: SavedPlaylist) = file(p.id).length()
+
+    /** "My provider 2026-12-28.m3u" */
+    fun backupName(p: SavedPlaylist) = p.name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().take(80).ifEmpty { "Playlist" } +
+        " " + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".m3u"
+
+    /** Writes [p] to a file the user picked, or to the Downloads folder when [to] is null (TVs have no file picker). Carries on if the screen is left. */
+    fun startBackup(p: SavedPlaylist, to: Uri?, done: (Result<String>) -> Unit) {
+        if (backup != null) return
+        backup = p.id to "Saving…"
+        saver.launch {
+            var target = to
+            val r = runCatching {
+                val src = file(p.id); if (!src.exists()) error("Reel has no saved copy of this playlist. Update it from the link first.")
+                val name = backupName(p)
+                val (out, where) = when {
+                    target != null -> (ctx.contentResolver.openOutputStream(target!!, "wt") ?: error("Couldn't write to that place.")) to name
+                    android.os.Build.VERSION.SDK_INT >= 29 -> {
+                        val v = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name); put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "audio/x-mpegurl")
+                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/Reel")
+                        }
+                        target = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("Couldn't write to the Downloads folder.")
+                        (ctx.contentResolver.openOutputStream(target!!) ?: error("Couldn't write to the Downloads folder.")) to "Download/Reel/$name"
+                    }
+                    else -> {
+                        @Suppress("DEPRECATION")
+                        val f = File(File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Reel").apply { mkdirs() }, name)
+                        target = Uri.fromFile(f); f.outputStream() to "Download/Reel/$name"
+                    }
+                }
+                val total = src.length() / (1024 * 1024)
+                out.use { o -> Sealed.reader(src).use { i ->
+                    val buf = ByteArray(256 * 1024); var n = 0L; var shown = -1L
+                    while (true) {
+                        val k = i.read(buf); if (k < 0) break
+                        o.write(buf, 0, k); n += k
+                        val mb = n / (1024 * 1024)
+                        if (mb != shown) { shown = mb; backup = p.id to if (total > 0) "Saving $mb of $total MB…" else "Saving…" }
+                    }
+                } }
+                where
+            }.onFailure {
+                // don't leave half a file behind
+                target?.let { u -> runCatching {
+                    if (u.scheme == "file") File(u.path!!).delete()
+                    else if (to != null) android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, u) else ctx.contentResolver.delete(u, null, null)
+                } }
+            }
+            r.onSuccess { AppLog.i("Playlist", "Backed up \"${p.name}\" (${p.count} items)") }.onFailure { AppLog.e("Playlist", "Backing up \"${p.name}\" failed: ${it.message ?: it.javaClass.simpleName}") }
+            withContext(Dispatchers.Main) { backup = null; done(r) }
+        }
     }
 
     fun rename(id: String, name: String) {
@@ -628,7 +697,7 @@ object Playlists {
             try { read(file(p.id), p.source.takeIf { p.isUrl }, p.name, coroutineContext.job).also { cached = p.id to it } }
             finally { readingId = null }
         }.onFailure { if (it !is CancellationException) AppLog.e("Playlist", "Couldn't open \"${p.name}\": ${it.message ?: it.javaClass.simpleName}") }.getOrNull() }.also { d ->
-            progress = null
+            hush(coroutineContext.job)
             // lists saved by 1.2.0 or older have no breakdown yet: add it now that the list is read
             if (d != null && byId(p.id)?.stats == null) {
                 val st = d.stats()
@@ -645,8 +714,8 @@ object Playlists {
         r.onFailure { if (it !is CancellationException) AppLog.e("Playlist", "$verb \"$name\" failed${url?.let { u -> " (" + AppLog.link(u) + ")" } ?: ""}: ${it.message ?: it.javaClass.simpleName}") }
     }
 
-    private fun done(r: Result<*>) {
-        progress = null
+    private fun done(r: Result<*>, job: Job) {
+        hush(job)
         (r.exceptionOrNull() as? CancellationException)?.let { throw it }
     }
 
@@ -655,10 +724,11 @@ object Playlists {
         val tmp = File(dir, "${p.id}.tmp")
         try {
             Sealed.writer(tmp).use(fill)
-            if (cached?.first == p.id) cached = null
+            cached = null // let any other list go first: two lists of a million items don't fit in memory together
             val data = read(tmp, base, p.name, job)
             if (data.size == 0) error("No videos or streams were found in this playlist.")
             file(p.id).delete(); if (!tmp.renameTo(file(p.id))) error("Couldn't save the playlist on this phone.")
+            say(job, "Sorting channels, films and shows…")
             cached = p.id to data
             val saved = p.copy(count = data.size, groups = data.groupCounts.size, stats = data.stats())
             val i = list.indexOfFirst { it.id == p.id }
@@ -670,7 +740,7 @@ object Playlists {
 
     /** Streams a sealed file through the parser into a compact [PlaylistData]. */
     private fun read(f: File, base: String?, name: String, job: Job): PlaylistData {
-        progress = "Reading the playlist…"
+        say(job, "Reading the playlist…")
         // Peek at the start: HLS stream link? old Latin-1 file?
         val head = Sealed.reader(f).use { s -> val b = ByteArray(64 * 1024); var n = 0; while (n < b.size) { val k = s.read(b, n, b.size - n); if (k < 0) break; n += k }; b.copyOf(n) }
         // Cut the sample on a character boundary so a split multi-byte character isn't mistaken for bad UTF-8.
@@ -689,7 +759,7 @@ object Playlists {
                 b.add(t, u, l, g, d, o, tvg)
                 if (b.size % 5000 == 0) {
                     if (!job.isActive) throw CancellationException()
-                    progress = "Reading ${"%,d".format(b.size)} items…"
+                    say(job, "Reading ${"%,d".format(b.size)} items…")
                 }
             }
         }
@@ -697,7 +767,7 @@ object Playlists {
     }
 
     private fun download(url: String, out: OutputStream, job: Job) {
-        progress = "Connecting…"
+        say(job, "Waiting for the server to send the list…")
         val req = Request.Builder().url(url).header("User-Agent", "VLC/3.0.21 LibVLC/3.0.21").build()
         val call = http.newCall(req)
         job.invokeOnCompletion { if (it != null) call.cancel() }
@@ -705,7 +775,7 @@ object Playlists {
             // an IPTV login whose provider switched the M3U download off: read the service's own catalogue instead
             val creds = Xtream.creds(url)
             if (creds != null && !(r.isSuccessful && r.body.source().let { s -> s.request(512); s.buffer.snapshot(minOf(s.buffer.size, 512L).toInt()).utf8().contains("#EXT") })) {
-                val n = IptvLogin.writeM3u(creds, out, job) { progress = it }
+                val n = IptvLogin.writeM3u(creds, out, job) { say(job, it) }
                 if (n > 0) {
                     note = "TV shows aren't included: this provider doesn't offer its full list."
                     AppLog.w("Playlist", "${AppLog.link(url)} doesn't offer the M3U download, so Reel read the channels and films from the service itself. Shows aren't included.")
@@ -730,7 +800,7 @@ object Playlists {
             val mb = n / (1024 * 1024)
             if (mb != shown) {
                 shown = mb
-                progress = if (total > 0) "$verb ${mb} of ${total / (1024 * 1024)} MB…" else "$verb ${mb} MB…"
+                say(job, if (total > 0) "$verb ${mb} of ${total / (1024 * 1024)} MB…" else "$verb ${mb} MB…")
             }
         }
     }

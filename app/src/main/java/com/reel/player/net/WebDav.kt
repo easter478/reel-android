@@ -30,10 +30,10 @@ object WebDav {
                 if (r.code == 401) error("The server wants a user name and password.")
                 if (!r.isSuccessful) error("The server answered ${r.code} ${r.message}.")
                 val base = Uri.parse(url)
-                val self = Uri.decode(base.path ?: "/").trimEnd('/')
+                val self = (base.path ?: "/").trimEnd('/') // Uri.path is already decoded
                 NetBrowser.sortEntries(parse(r.body.string()).mapNotNull { (href, isDir, len) ->
                     val abs = if (href.startsWith("http")) Uri.parse(href) else base.buildUpon().encodedPath(href).build()
-                    val path = Uri.decode(abs.path ?: "").trimEnd('/')
+                    val path = (abs.path ?: "").trimEnd('/')
                     if (path == self || path.isEmpty()) return@mapNotNull null
                     val name = path.substringAfterLast('/')
                     if (name.startsWith(".")) return@mapNotNull null

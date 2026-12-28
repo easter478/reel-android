@@ -12,6 +12,7 @@ Logins (IPTV login test; any other pair is refused with auth 0):
   demo / demo        works            nom3u / p+w&1 #   get.php answers 403, only the player_api catalogue works
   old / old          account expired  html / html       get.php answers 200 with a web page, catalogue works
   gone / gone        player_api answers 401
+  slow / slow        get.php waits 20 s, then sends 200,000 films slowly (a big provider)
 
 Usage: python3 tools/mock-xtream.py [port]     $MOCK_HOST = address the device uses (default http://10.0.2.2:<port>;
        with the emulator in airplane mode use adb reverse and MOCK_HOST=http://127.0.0.1:<port>). $MOCK_LOG=1 prints requests.
@@ -23,7 +24,7 @@ from urllib.parse import urlparse, parse_qs
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8767
 HOST = os.environ.get("MOCK_HOST") or "http://10.0.2.2:%d" % PORT
-LOGINS = {"demo": "demo", "nom3u": "p+w&1 #", "html": "html", "old": "old"}
+LOGINS = {"demo": "demo", "nom3u": "p+w&1 #", "html": "html", "old": "old", "slow": "slow"}
 TV = "https://test-videos.co.uk/vids"
 STREAMS = [
     "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
@@ -117,6 +118,14 @@ class H(BaseHTTPRequestHandler):
         if p == "/get.php":
             if user == "nom3u": self.send_response(403); self.end_headers(); return
             if user == "html": return self.send("<html>M3U downloads are disabled</html>", "text/html")
+            if user == "slow":
+                time.sleep(20); self.send_response(200); self.send_header("Content-Type", "audio/x-mpegurl"); self.end_headers()
+                try:
+                    self.wfile.write(m3u().encode())
+                    for k in range(100):
+                        self.wfile.write("".join('#EXTINF:-1 tvg-id="" tvg-logo="http://img.example/%d.jpg" group-title="VOD | Big %d",EN - Film number %d (2020)\n%s/movie/slow/slow/%d.mp4\n' % (n, n % 40, n, HOST, n) for n in range(1000 + k * 2000, 3000 + k * 2000)).encode()); time.sleep(.1)
+                except (BrokenPipeError, ConnectionResetError): print("client hung up", flush=True)
+                return
             return self.send(m3u(), "audio/x-mpegurl")
         if p == "/xmltv.php": return self.send(xmltv(), "application/xml")
         if p == "/player_api.php": return self.send(json.dumps(api(q)), "application/json")

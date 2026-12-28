@@ -30,9 +30,16 @@ enum class LibLayout(val label: String, val hint: String) {
     Strip("Filmstrip", "Five frames per video, tap one to start there"),
     Spotlight("Spotlight", "Big preview on top, list below"),
     Mosaic("Mosaic", "Photo-wall of mixed sizes, by date"),
-    Peek("Slide to peek", "Slide across a picture to look through the video"),
+    Peek("Slide to peek", "Slide across a picture to look through the video");
+
+    companion object {
+        /** The layouts that work with one picture per video, for network servers. */
+        val stills = listOf(List, Grid, Big, Spotlight, Mosaic)
+    }
 }
 
+/** Order of the videos found on network servers. Shares don't report dates or sizes to libVLC. */
+enum class NetSort(val label: String) { Name("Name"), Folder("Folder"), Found("Recently found") }
 enum class LibSort(val label: String) { Date("Newest"), Name("Name"), Size("Size"), Length("Length") }
 
 /** App settings, kept in SharedPreferences and exposed as Compose state. */
@@ -54,6 +61,10 @@ object Prefs {
     var networkCache by mutableIntStateOf(1500); private set
     var librarySort by mutableStateOf(LibSort.Date); private set
     var libraryLayout by mutableStateOf(LibLayout.Grid); private set
+    var netSort by mutableStateOf(NetSort.Name); private set
+    var netLayout by mutableStateOf(LibLayout.Grid); private set
+    /** A saved server opens on all its videos; off = on its folders. */
+    var netVideos by mutableStateOf(true); private set
     /** Thumbnails flip through frames from across each video. */
     var thumbCycle by mutableStateOf(true); private set
     /** Grid or list inside a playlist category, per kind (Live TV, Movies, Series). */
@@ -89,6 +100,9 @@ object Prefs {
         librarySort = enumOr(sp.getString("librarySort", null), LibSort.Date)
         libraryLayout = sp.getString("libraryLayout", null)?.let { n -> LibLayout.entries.firstOrNull { it.name == n } }
             ?: if (sp.getBoolean("libraryGrid", true)) LibLayout.Grid else LibLayout.List
+        netSort = enumOr(sp.getString("netSort", null), NetSort.Name)
+        netLayout = enumOr(sp.getString("netLayout", null), libraryLayout).takeIf { it in LibLayout.stills } ?: LibLayout.Grid
+        netVideos = sp.getBoolean("netVideos", true)
         thumbCycle = sp.getBoolean("thumbCycle", true)
         plGrid = sp.getStringSet("plGrid", null)?.toSet() ?: setOf("Movie", "Series")
         plAdult = sp.getBoolean("plAdult", false)
@@ -128,6 +142,9 @@ object Prefs {
     fun putNetworkCache(v: Int) { networkCache = v; sp.edit().putInt("networkCache", v).apply() }
     fun putLibrarySort(v: LibSort) { librarySort = v; sp.edit().putString("librarySort", v.name).apply() }
     fun putLibraryLayout(v: LibLayout) { libraryLayout = v; sp.edit().putString("libraryLayout", v.name).apply() }
+    fun putNetSort(v: NetSort) { netSort = v; sp.edit().putString("netSort", v.name).apply() }
+    fun putNetLayout(v: LibLayout) { netLayout = v; sp.edit().putString("netLayout", v.name).apply() }
+    fun putNetVideos(v: Boolean) { netVideos = v; sp.edit().putBoolean("netVideos", v).apply() }
     fun putThumbCycle(v: Boolean) { thumbCycle = v; sp.edit().putBoolean("thumbCycle", v).apply() }
     fun putTvLayout(v: TvLayout) { tvLayout = v; sp.edit().putString("tvLayout", v.name).apply() }
     fun putPlPreview(v: Boolean) { plPreview = v; sp.edit().putBoolean("plPreview", v).apply() }

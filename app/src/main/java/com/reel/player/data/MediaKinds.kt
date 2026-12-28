@@ -39,6 +39,7 @@ object Fmt {
 
     fun res(w: Int, h: Int): String = when {
         w <= 0 || h <= 0 -> ""
+        h > w -> res(h, w) // a vertical 1080 x 1920 clip is 1080p too
         w >= 7000 || h >= 4000 -> "8K"
         w >= 3800 || h >= 2100 -> "4K"
         w >= 2500 || h >= 1400 -> "1440p"
@@ -56,6 +57,7 @@ object Fmt {
     }
 
     fun ago(t: Long): String {
+        if (t <= 0) return ""
         val d = (System.currentTimeMillis() - t) / 1000
         return when {
             d < 60 -> "Just now"

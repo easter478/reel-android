@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.LruCache
 import android.util.Size
 import android.graphics.BitmapFactory
+import com.reel.player.net.NetThumbs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -28,11 +29,15 @@ object Thumbs {
 
     fun cached(uri: Uri): Bitmap? = cache.get(uri.toString())
     fun missed(uri: Uri) = synchronized(misses) { uri.toString() in misses }
+    /** Try again for pictures that couldn't be taken before (the server may have been off). */
+    fun retry() = synchronized(misses) { misses.clear() }
 
     suspend fun load(ctx: Context, uri: Uri): Bitmap? {
         val key = uri.toString()
         cache.get(key)?.let { return it }
         if (missed(uri)) return null
+        // videos on a share: Android can't open those, libVLC takes the picture
+        if (NetThumbs.handles(uri)) return NetThumbs.load(ctx, uri).also { b -> if (b != null) cache.put(key, b) else synchronized(misses) { misses += key } }
         return gate.withPermit {
             withContext(Dispatchers.IO) {
                 val bmp = (if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) runCatching { ctx.contentResolver.loadThumbnail(uri, Size(512, 288), null) }.getOrNull() else null)
@@ -73,7 +78,7 @@ object Thumbs {
     suspend fun frames(ctx: Context, uri: Uri, emit: (List<Frame>) -> Unit) {
         val key = uri.toString()
         frameCache.get(key)?.let { emit(it); return }
-        if (synchronized(noFrames) { key in noFrames }) return
+        if (synchronized(noFrames) { key in noFrames } || NetThumbs.handles(uri)) return // one still picture for videos on a share
         // one grab per video even when two tiles show it (Spotlight shows the same video twice)
         lockFor(key).withLock { frameGate.withPermit {
             frameCache.get(key)?.let { withContext(Dispatchers.Main) { emit(it) }; return@withPermit }

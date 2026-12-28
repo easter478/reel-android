@@ -2,7 +2,7 @@
 
 Reel is a modern video player for Android. It uses libVLC, so it plays almost any codec or container: 4K HDR, AV1, HEVC 10-bit, TrueHD/DTS tracks, and the subtitle formats you'd expect. It can stream straight from your NAS or PC over SMB, NFS, WebDAV or DLNA, and it opens M3U playlists (IPTV lists too) with groups, logos, search and a TV guide.
 
-Since 1.6.0 it also runs on **Android TV, Google TV and Fire TV**, and the remote does everything. Since 1.7.0 you can also use your **phone as a remote**: scan a QR code on the TV to add playlists and pick channels from your phone's browser. Since 1.7.4 the TV version is IPTV only, with three live TV layouts and logo Favourites. Since 1.7.5 the selected item is a clear spotlight, Favourites has its own TV guide, and the app updates itself from this GitHub page. Since 1.7.6 it can check whether your IPTV account and channels work, and keeps a log that marks failures. Since 1.7.7 it shows which video and audio formats your device supports, and says plainly why a channel won't play. Since 1.7.8 you can sign in with your IPTV provider's server, user name and password, right in the app.
+Since 1.6.0 it also runs on **Android TV, Google TV and Fire TV**, and the remote does everything. Since 1.7.0 you can also use your **phone as a remote**: scan a QR code on the TV to add playlists and pick channels from your phone's browser. Since 1.7.4 the TV version is IPTV only, with three live TV layouts and logo Favourites. Since 1.7.5 the selected item is a clear spotlight, Favourites has its own TV guide, and the app updates itself from this GitHub page. Since 1.7.6 it can check whether your IPTV account and channels work, and keeps a log that marks failures. Since 1.7.7 it shows which video and audio formats your device supports, and says plainly why a channel won't play. Since 1.7.8 you can sign in with your IPTV provider's server, user name and password, right in the app. Since 1.7.9 a saved server shows all its videos with thumbnails, and playlists can be backed up as an M3U file.
 
 Reel comes with no channels or content. It plays your own files, shares and playlists.
 
@@ -22,11 +22,15 @@ Reel comes with no channels or content. It plays your own files, shares and play
 ## Features
 
 - **Library**: every video on the device, grouped by folder, with moving thumbnails and five layouts.
-- **Network**: SMB (Windows shares, most NAS boxes), NFS, WebDAV and DLNA servers (Plex, Jellyfin, Kodi, Windows Media). Logins are encrypted with the Android Keystore.
+- **Network**: SMB (Windows shares, most NAS boxes), NFS, WebDAV and DLNA servers (Plex, Jellyfin, Kodi, Windows Media). Logins are encrypted with the Android Keystore. A saved server opens on all its videos with a thumbnail each, with the same sorting, search and layouts as Home, and the Network tab lists the videos of all your servers together. Reel looks in the address you saved, its folders and their subfolders; anything deeper is under **Folders**, or save that folder as its own server.
 - **Playlists**: sign in with an IPTV login (server, user name, password), or add an M3U/M3U8 link or file once. Reel keeps an encrypted copy, with groups, logos, search, favourites, a TV guide (XMLTV) and a preview player above the list.
 - **Player**: subtitles (sidecar files and embedded tracks), audio track choice, speed, zoom and aspect, sleep timer, resume where you left off, play the next episode, picture-in-picture and background play on phones.
 - **Phone gestures**: brightness and volume on the sides, swipe to seek, double-tap to skip, pinch to fill the screen.
 - **Light and Dark themes** with frosted surfaces.
+
+<p>
+  <img src="docs/screenshots/network-videos.png" width="24%" alt="A saved server on a phone: every video with a thumbnail, length and resolution">
+</p>
 
 ## Sign in with an IPTV login
 
@@ -36,7 +40,7 @@ If your provider gave you a server address, a user name and a password (often ca
 2. Type the **server** (like `http://example.com:8080`; `http://` can be left out), **user name** and **password**. You can also paste a whole IPTV link into Server, and Reel takes the login out of it.
 3. Choose **Sign in**. Reel checks the login first and says plainly if it's refused, if the account has ended, or if the server can't be reached. Then it opens your channels, films and shows.
 
-The login is encrypted with the Android Keystore. **Update** in the playlist's menu fetches the list again with the same login. Some providers switch off the full playlist download; Reel then reads the live channels and films from the service directly, and TV shows aren't included.
+The login is encrypted with the Android Keystore. **Update** in the playlist's menu fetches the list again with the same login, and **Back up M3U file** saves the list as a normal `.m3u` file (keep it private: IPTV links usually have the login in them). Some providers switch off the full playlist download; Reel then reads the live channels and films from the service directly, and TV shows aren't included.
 
 <p>
   <img src="docs/screenshots/tv-iptv-login.png" width="49%" alt="Add a playlist on a TV: server, user name and password">

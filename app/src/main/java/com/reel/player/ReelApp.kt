@@ -17,6 +17,7 @@ class ReelApp : Application(), SingletonImageLoader.Factory {
         com.reel.player.ui.Tv.init(this)
         Prefs.init(this)
         Prefs.applyNightMode(this)
+        com.reel.player.data.NetLibrary.init(this)
         Servers.init(this)
         History.init(this)
         com.reel.player.data.Playlists.init(this)
