@@ -125,7 +125,7 @@ fun LazyGridScope.netVideos(servers: List<Server>, list: List<LocalItem>, query:
         val failed = states.any { it.error != null }
         val s = servers.first()
         EmptyState(if (failed) Icons.Rounded.CloudOff else Icons.Rounded.Movie, if (failed) "No videos to show" else "No videos found",
-            if (failed) "Reel couldn't look through ${if (servers.size == 1) s.name else "your servers"}." else "Reel looks in the saved address, its folders and their subfolders. If your videos are deeper, add that folder as its own server.",
+            if (failed) "Reel couldn't look through ${if (servers.size == 1) s.name else "your servers"}." else "Reel looks in the saved address, its folders and their subfolders. If your videos are deeper, open Folders, long-press the folder they're in and add it to your saved servers.",
             action = if (servers.size == 1) ({
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                     SecondaryButton("Try again", icon = Icons.Rounded.Refresh) { NetLibrary.scan(s) }
@@ -152,7 +152,7 @@ private fun ScanStatus(s: Server, st: NetLibrary.State) {
             T(st.error + if (st.videos.isNotEmpty() && st.checked > 0) " Showing what was found ${Fmt.ago(st.checked).lowercase()}." else "", Type.small, t.muted, Modifier.weight(1f), maxLines = 3)
             DialogButton({ Thumbs.retry(); NetLibrary.scan(s) }) { T("Try again", Type.small, LocalTokens.current.accentText) }
         }
-        st.capped -> T("${s.name} is very large, so only part of it is listed. Save a folder of it as its own server to see the rest.", Type.small, t.muted, Modifier.padding(start = Space.xs), maxLines = 3)
+        st.capped -> T("${s.name} is very large, so only part of it is listed. To see the rest, open Folders, long-press a folder and add it to your saved servers.", Type.small, t.muted, Modifier.padding(start = Space.xs), maxLines = 3)
     }
 }
 

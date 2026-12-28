@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -137,12 +138,14 @@ fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 fun GroupDivider() = HorizontalDivider(Modifier.padding(start = 56.dp), thickness = 1.dp, color = LocalTokens.current.hairline)
 
 @Composable
-fun RowItem(icon: ImageVector?, title: String, subtitle: String? = null, trailing: @Composable (() -> Unit)? = null, onClick: (() -> Unit)? = null) {
+fun RowItem(icon: ImageVector?, title: String, subtitle: String? = null, trailing: @Composable (() -> Unit)? = null,
+            onLongClick: (() -> Unit)? = null, onLongClickLabel: String? = null, onClick: (() -> Unit)? = null) {
     val src = remember { MutableInteractionSource() }
     Spot(src) {
         val t = LocalTokens.current
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .then(if (onClick != null) Modifier.clickable(interactionSource = src, indication = spot(radius = 14.dp, inset = 4.dp), onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.combinedClickable(interactionSource = src, indication = spot(radius = 14.dp, inset = 4.dp),
+                onLongClick = onLongClick, onLongClickLabel = onLongClickLabel, onClick = onClick) else Modifier)
             .padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) { Icon(icon, null, tint = t.muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(Space.l)) }
             Column(Modifier.weight(1f)) {
@@ -437,6 +440,8 @@ fun PromptHost() {
                             Servers.upsert((existing ?: Server(proto = ctx.first, name = ctx.second, host = ctx.second))
                                 .copy(user = user, sealedPassword = com.reel.player.data.SecretBox.seal(pass)))
                         }
+                        Engine.typed = if (!remember && ctx != null && user.isNotEmpty())
+                            Server(proto = ctx.first, name = ctx.second, host = ctx.second, user = user, sealedPassword = com.reel.player.data.SecretBox.seal(pass)) else null
                         p.dialog.postLogin(user, pass, false); Engine.prompt = null
                     }) { T("Sign in", Type.bodyStrong, LocalTokens.current.accentText) }
                 },

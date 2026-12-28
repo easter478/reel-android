@@ -2,7 +2,8 @@ package com.reel.player.screens
 
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import android.widget.Toast
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -21,7 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.reel.player.Nav
 import com.reel.player.Route
@@ -30,10 +33,13 @@ import com.reel.player.net.Discovery
 import com.reel.player.net.NetBrowser
 import com.reel.player.net.NetEntry
 import com.reel.player.net.WebDav
+import com.reel.player.net.plainName
 import com.reel.player.playQueue
+import com.reel.player.player.Engine
 import com.reel.player.player.PlayItem
 import com.reel.player.tabBarClearance
 import com.reel.player.ui.*
+import kotlinx.coroutines.delay
 
 @Composable
 fun NetworkScreen() {
@@ -41,6 +47,7 @@ fun NetworkScreen() {
     val ctx = LocalContext.current
     var editing by remember { mutableStateOf<Server?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf<Server?>(null) }
     var url by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -50,6 +57,12 @@ fun NetworkScreen() {
     val videos = rememberNetItems(servers, query)
     val grid = rememberLazyGridState()
     LaunchedEffect(searching) { if (searching) grid.animateScrollToItem(0) }
+    val clear = WindowInsets.statusBars.getTop(LocalDensity.current) // so the heading stops below the clock
+    LaunchedEffect(Nav.toServerVideos) {
+        if (!Nav.toServerVideos) return@LaunchedEffect
+        delay(500) // first the new entry under Saved, then down to its videos
+        grid.animateScrollToItem(HEAD_ITEMS, -clear); Nav.toServerVideos = false
+    }
 
     // the servers' videos come last, below everything that was already on this tab
     LibraryGrid(videos, if (servers.isEmpty()) LibLayout.Grid else netLayout(tab = true), tabBarClearance(), grid, byDate = false) {
@@ -97,9 +110,12 @@ fun NetworkScreen() {
                 Discovery.found.forEachIndexed { i, e ->
                     if (i > 0) GroupDivider()
                     val proto = Discovery.protoOf(e.uri)
-                    RowItem(protoIcon(proto), e.name, "${proto?.label ?: Uri.parse(e.uri).scheme?.uppercase()} · ${Uri.parse(e.uri).host ?: ""}",
-                        trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = t.faint) }) {
-                        Nav.go(Route.Browse(e.uri, e.name, null))
+                    SaveMenu(e, null, onDraft = { draft = it }) { hold ->
+                        RowItem(protoIcon(proto), e.name, "${proto?.label ?: Uri.parse(e.uri).scheme?.uppercase()} · ${Uri.parse(e.uri).host ?: ""}",
+                            trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = t.faint) },
+                            onLongClick = hold, onLongClickLabel = "Save this server") {
+                            Nav.go(Route.Browse(e.uri, e.name, null))
+                        }
                     }
                 }
             }
@@ -119,7 +135,42 @@ fun NetworkScreen() {
         if (servers.isNotEmpty()) netVideos(servers, videos, query, tab = true)
     }
 
-    if (adding || editing != null) ServerSheet(editing) { adding = false; editing = null }
+    if (adding || editing != null || draft != null) ServerSheet(editing, draft) { adding = false; editing = null; draft = null }
+}
+
+/** Rows on the Network tab above "Videos on your servers": header, Saved, On this network, Stream (label and card each). */
+private const val HEAD_ITEMS = 7
+
+/**
+ * Long press on a computer or folder: "Add to saved servers", or its videos when it already is one. A folder is saved at once with
+ * the login it was opened with ([from]); a whole computer, or a login that wasn't to be saved, goes through the form ([onDraft]).
+ */
+@Composable
+private fun SaveMenu(e: NetEntry, from: Server?, onDraft: (Server) -> Unit, row: @Composable (onLongClick: (() -> Unit)?) -> Unit) {
+    val t = LocalTokens.current
+    val ctx = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val can = e.dir && remember(e.uri) { Servers.fromFolder(e.uri, e.name, null) != null }
+    Box {
+        row(if (can) ({ open = true }) else null)
+        DropdownMenu(open, { open = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.md),
+            border = androidx.compose.foundation.BorderStroke(1.dp, t.hairline), offset = DpOffset(Space.l, 0.dp)) {
+            val saved = Servers.at(e.uri)
+            if (saved != null) MenuItem({ T("Show its videos") }, leadingIcon = { Icon(Icons.Rounded.VideoLibrary, null, tint = LocalTokens.current.muted) }, onClick = {
+                open = false; Prefs.putNetVideos(true); Nav.go(Route.Browse(saved.rootUri(), saved.name, saved.id)) })
+            else MenuItem({ T("Add to saved servers") }, leadingIcon = { Icon(Icons.Rounded.BookmarkAdd, null, tint = LocalTokens.current.muted) }, onClick = {
+                open = false
+                val typed = Engine.typed?.takeIf { from?.user.isNullOrEmpty() && it.owns(e.uri) }
+                val s = Servers.fromFolder(e.uri, e.name, typed ?: from) ?: return@MenuItem
+                if (typed != null || s.path.isEmpty()) onDraft(s)
+                else {
+                    Servers.upsert(s); NetLibrary.open(s, 0); Prefs.putNetVideos(true)
+                    Toast.makeText(ctx, "${s.name} saved. Looking for its videos…", Toast.LENGTH_SHORT).show()
+                    Nav.serverVideos()
+                }
+            })
+        }
+    }
 }
 
 @Composable
@@ -129,9 +180,10 @@ private fun ServerRow(s: Server, onEdit: () -> Unit, onOpen: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     Box {
         RowItem(protoIcon(s.proto), s.name,
-            listOfNotNull(s.proto.label, s.host + (if (s.path.isNotBlank() && s.proto != Proto.DLNA) "/" + s.path.trim('/') else ""), s.user.ifEmpty { "guest" },
+            listOfNotNull(s.proto.label, s.host + (if (s.path.isNotBlank() && s.proto != Proto.DLNA) "/" + plainName(s.path.trim('/')) else ""), s.user.ifEmpty { "guest" },
                 NetLibrary.of(s.id).videos.size.takeIf { it > 0 }?.let { "%,d video%s".format(it, if (it == 1) "" else "s") }).joinToString(" · "),
-            trailing = { IconBtn(Icons.Rounded.MoreVert, "Server options", tint = t.muted) { menu = true } }, onClick = onOpen)
+            trailing = { IconBtn(Icons.Rounded.MoreVert, "Server options", tint = t.muted) { menu = true } },
+            onLongClick = { menu = true }, onLongClickLabel = "Server options", onClick = onOpen)
         DropdownMenu(menu, { menu = false }, containerColor = t.sheet, shape = RoundedCornerShape(Radius.md),
             border = androidx.compose.foundation.BorderStroke(1.dp, t.hairline), modifier = Modifier.align(Alignment.CenterEnd)) {
             MenuItem({ T("Edit") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = LocalTokens.current.muted) }, onClick = { menu = false; onEdit() })
@@ -149,17 +201,19 @@ private fun ServerRow(s: Server, onEdit: () -> Unit, onOpen: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ServerSheet(existing: Server?, onDone: () -> Unit) {
+fun ServerSheet(existing: Server?, draft: Server? = null, onDone: () -> Unit) {
     val t = LocalTokens.current
-    var proto by remember { mutableStateOf(existing?.proto?.takeIf { it != Proto.DLNA } ?: Proto.SMB) }
-    var name by remember { mutableStateOf(existing?.name ?: "") }
-    var host by remember { mutableStateOf(existing?.host ?: "") }
-    var path by remember { mutableStateOf(existing?.path ?: "") }
-    var port by remember { mutableStateOf(existing?.port?.takeIf { it > 0 }?.toString() ?: "") }
-    var user by remember { mutableStateOf(existing?.user ?: "") }
-    var pass by remember { mutableStateOf(existing?.password ?: "") }
-    var domain by remember { mutableStateOf(existing?.domain ?: "") }
-    var https by remember { mutableStateOf(existing?.https ?: true) }
+    val from = existing ?: draft // a draft fills in the form for a server that isn't saved yet
+    val shownPath = remember { plainName(from?.path ?: "") }
+    var proto by remember { mutableStateOf(from?.proto?.takeIf { it != Proto.DLNA } ?: Proto.SMB) }
+    var name by remember { mutableStateOf(from?.name ?: "") }
+    var host by remember { mutableStateOf(from?.host ?: "") }
+    var path by remember { mutableStateOf(shownPath) }
+    var port by remember { mutableStateOf(from?.port?.takeIf { it > 0 }?.toString() ?: "") }
+    var user by remember { mutableStateOf(from?.user ?: "") }
+    var pass by remember { mutableStateOf(from?.password ?: "") }
+    var domain by remember { mutableStateOf(from?.domain ?: "") }
+    var https by remember { mutableStateOf(from?.https ?: true) }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDone, sheetState = state, containerColor = t.sheet, shape = RoundedCornerShape(topStart = Radius.xl, topEnd = Radius.xl),
         dragHandle = if (com.reel.player.ui.Tv.on) null else ({ BottomSheetDefaults.DragHandle(color = t.faint) })) {
@@ -171,7 +225,7 @@ fun ServerSheet(existing: Server?, onDone: () -> Unit) {
             Field("Address", host, { host = it.trim() }, placeholder = "192.168.1.20 or nas.local", keyboard = KeyboardType.Uri)
             Field(when (proto) { Proto.SMB -> "Share and folder (optional)"; Proto.NFS -> "Export path"; else -> "Path (optional)" }, path, { path = it.trim() },
                 placeholder = when (proto) { Proto.SMB -> "Media/Movies"; Proto.NFS -> "/volume1/media"; else -> "/dav/videos" },
-                helper = if (proto == Proto.SMB) "Leave empty to see every share on the computer." else null)
+                helper = if (proto == Proto.SMB) "The share's name, without the computer's name. Leave empty to see everything it shares." else null)
             if (proto != Proto.NFS) {
                 Field("User name", user, { user = it }, placeholder = "Leave empty for guest")
                 Field("Password", pass, { pass = it }, password = true, helper = "Saved encrypted with the phone's keystore.")
@@ -184,10 +238,12 @@ fun ServerSheet(existing: Server?, onDone: () -> Unit) {
                 SecondaryButton("Cancel", Modifier.weight(1f)) { onDone() }
                 PrimaryButton("Save", Modifier.weight(1f), enabled = host.isNotBlank() && (proto != Proto.NFS || path.isNotBlank())) {
                     val s = (existing ?: Server(proto = proto, name = "", host = "")).copy(
-                        proto = proto, name = name.ifBlank { host }, host = host, path = path, port = port.toIntOrNull() ?: 0,
+                        proto = proto, name = name.ifBlank { host.replace('\\', '/').substringAfter("//").trim('/').substringBefore('/') }, host = host, path = if (path == shownPath) from?.path ?: "" else path, port = port.toIntOrNull() ?: 0,
                         user = if (proto == Proto.NFS) "" else user.trim(), domain = domain, https = https,
-                        sealedPassword = if (proto == Proto.NFS) "" else SecretBox.seal(pass))
+                        sealedPassword = if (proto == Proto.NFS) "" else SecretBox.seal(pass)).let { n ->
+                        n.tidied(Discovery.found.filter { Uri.parse(it.uri).host.equals(n.host, true) }.map { it.name }) }
                     Servers.upsert(s); onDone()
+                    if (existing == null) Prefs.putNetVideos(true) // a new server opens on its videos
                     Nav.go(Route.Browse(s.rootUri(), s.name, s.id))
                 }
             }
@@ -207,6 +263,7 @@ fun BrowseScreen(uri: String, title: String, serverId: String?) {
     var error by remember(uri) { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var editLogin by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf<Server?>(null) }
     val webdav = server?.proto == Proto.WEBDAV || (uri.startsWith("http") && server == null)
 
     LaunchedEffect(uri, attempt) {
@@ -246,7 +303,9 @@ fun BrowseScreen(uri: String, title: String, serverId: String?) {
             entries!!.isEmpty() -> item { EmptyState(Icons.Rounded.FolderOff, "Empty folder", "Nothing Reel can play is in here.") }
             else -> items(entries!!.filter { it.kind != NetEntry.Kind.Other && it.kind != NetEntry.Kind.Subtitle }, key = { it.uri }) { e ->
                 val w = History.get(e.uri)
-                Row(Modifier.fillMaxWidth().card(Radius.md).clickable(onClickLabel = if (e.dir) "Open ${e.name}" else "Play ${e.name}") {
+                SaveMenu(e, server, onDraft = { draft = it }) { hold ->
+                Row(Modifier.fillMaxWidth().card(Radius.md).combinedClickable(onClickLabel = if (e.dir) "Open ${e.name}" else "Play ${e.name}",
+                    onLongClick = hold, onLongClickLabel = "Save this folder") {
                     if (e.dir) Nav.go(Route.Browse(e.uri, e.name, server?.id)) else play(e)
                 }.padding(Space.m), verticalAlignment = Alignment.CenterVertically) {
                     val icon = when (e.kind) {
@@ -274,8 +333,10 @@ fun BrowseScreen(uri: String, title: String, serverId: String?) {
                     }
                     if (e.dir) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = t.faint)
                 }
+                }
             }
         }
     }
     if (editLogin && server != null) ServerSheet(server) { editLogin = false; attempt++ }
+    draft?.let { ServerSheet(null, it) { draft = null } }
 }

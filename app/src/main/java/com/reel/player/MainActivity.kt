@@ -81,6 +81,12 @@ object Nav {
     val TAB_PLAYLISTS get() = if (com.reel.player.ui.Tv.on) 1 else 2
     var forward by mutableStateOf(true)
     fun go(r: Route) { forward = true; stack.add(r) }
+    /** Set when a folder was just saved: the Network tab then moves down to the videos. */
+    var toServerVideos by mutableStateOf(false)
+    fun serverVideos() { forward = false; while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = 1; toServerVideos = true }
+    /** A saved server's address was put right: an open page of it follows. */
+    fun moved(from: com.reel.player.data.Server, to: com.reel.player.data.Server) = stack.forEachIndexed { i, r ->
+        if (r is Route.Browse && r.serverId == from.id && r.uri == from.rootUri()) stack[i] = r.copy(uri = to.rootUri()) }
     fun back(): Boolean { if (stack.size <= 1) return false; forward = false; stack.removeAt(stack.lastIndex); return true }
 }
 

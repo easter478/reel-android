@@ -32,6 +32,8 @@ object Engine {
     var prompt by mutableStateOf<VlcPrompt?>(null)
     /** Set while browsing a host, so a login typed into a prompt can be saved as a server. */
     var loginContext: Pair<Proto, String>? = null
+    /** The last login typed without "Save this login". Only in memory, to fill in the form when one of its folders is saved. */
+    var typed: Server? = null
 
     private fun optionsSignature() = "${Prefs.networkCache}|${Prefs.subSize}|${Prefs.subBackground}"
 

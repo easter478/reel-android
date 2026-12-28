@@ -3,10 +3,12 @@ package com.reel.player.data
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.mutableStateMapOf
+import com.reel.player.Nav
 import com.reel.player.net.NetBrowser
 import com.reel.player.net.NetEntry
 import com.reel.player.net.NetThumbs
 import com.reel.player.net.WebDav
+import com.reel.player.net.plainName
 import com.reel.player.player.PlayerController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -168,6 +170,7 @@ object NetLibrary {
 
         var error = when {
             rootError != null -> rootError
+            rootSize == 0 && s.proto == Proto.SMB && s.path.isNotBlank() -> wrongShare(s) ?: return
             rootSize == 0 -> "Couldn't open ${s.name}, or it's empty. Is it switched on, and is the login right?"
             inARow >= 5 -> "${s.name} stopped answering part of the way through."
             else -> null
@@ -182,6 +185,25 @@ object NetLibrary {
         val secs = (SystemClock.elapsedRealtime() - t0) / 1000.0
         val line = "Looked through ${s.name}: ${found.size} videos in $folders folders in ${"%.1f".format(secs)} s" + (if (failed > 0) ", $failed folders didn't answer" else "") + (error?.let { ". $it" } ?: "")
         if (error == null) AppLog.i("Network", line) else AppLog.w("Network", line)
+    }
+
+    /**
+     * Nothing at the saved SMB address: look at what the computer really shares. A path that starts with the computer's name
+     * ("NAS/Films" for the share Films on NAS) is put right and searched again (null); otherwise says what's wrong.
+     */
+    private suspend fun wrongShare(s: Server): String? {
+        val shares = list(s.copy(path = "").rootUri(), s, 0).getOrNull().orEmpty().filter { it.dir }.map { it.name }.filter { !it.endsWith("$") }
+        val parts = s.path.trim('/').split('/').filter { it.isNotEmpty() }
+        fun shared(p: String?) = p != null && shares.any { it.equals(plainName(p), true) }
+        if (shares.isEmpty() || parts.isEmpty() || shared(parts[0])) return "Couldn't open ${s.name}, or it's empty. Is it switched on, and is the login right?"
+        if (!shared(parts.getOrNull(1))) return "${s.host} has no share called ${plainName(parts[0])}. It shares: ${shares.take(6).joinToString(", ")}."
+        val fixed = s.copy(path = parts.drop(1).joinToString("/"))
+        scope.launch(Dispatchers.Main) {
+            if (Servers.byId(s.id) != s) { put(s.id) { it.copy(scanning = false) }; return@launch }
+            AppLog.i("Network", "${s.name}: ${parts[0]} is the computer's name, not a share. Using ${plainName(fixed.path)}.")
+            Servers.upsert(fixed); Nav.moved(s, fixed); open(fixed, 0)
+        }
+        return null
     }
 
     private suspend fun list(uri: String, s: Server, worker: Int): Result<List<NetEntry>> =

@@ -3,6 +3,7 @@ package com.reel.player.data
 import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.mutableStateListOf
+import com.reel.player.net.plainName
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -37,6 +38,19 @@ data class Server(
     }
 
     private fun hostPort() = if (port > 0) "$host:$port" else host
+
+    /**
+     * What people type for a Windows share, put in its place: \\nas\Films or smb://nas/Films in the address box, back slashes, or the
+     * computer's name in front of the share. [names]: what this address is called on the network.
+     */
+    fun tidied(names: List<String>): Server {
+        if (proto != Proto.SMB) return this
+        val typed = host.replace('\\', '/').replaceFirst(Regex("^smb:", RegexOption.IGNORE_CASE), "").trim('/')
+        val h = typed.substringBefore('/')
+        val parts = (typed.substringAfter('/', "") + "/" + path.replace('\\', '/')).split('/').filter { it.isNotBlank() }
+        val named = parts.size > 1 && (names + h).any { it.equals(parts[0], true) }
+        return copy(host = h, path = (if (named) parts.drop(1) else parts).joinToString("/"))
+    }
 
     /** Does a browsed/played uri belong to this server (so its login applies)? */
     fun owns(uri: String): Boolean = runCatching {
@@ -86,6 +100,22 @@ object Servers {
 
     fun remove(id: String) { NetLibrary.forget(id); list.removeAll { it.id == id }; save() }
     fun byId(id: String?) = list.firstOrNull { it.id == id }
+    /** The saved server whose address is exactly this folder. */
+    fun at(uri: String): Server? { val k = key(uri); return list.firstOrNull { key(it.rootUri()) == k } }
+    private fun key(uri: String) = plainName(uri).trimEnd('/').lowercase()
+
+    /**
+     * A folder found while browsing, as a server of its own: same computer and login ([from]), its path as it came (still
+     * %-encoded, so names with spaces or symbols keep working). Null for media servers (DLNA), which have no folders to save.
+     */
+    fun fromFolder(uri: String, name: String, from: Server?): Server? {
+        val u = Uri.parse(uri); val host = u.host ?: return null
+        val proto = when (u.scheme) { "smb" -> Proto.SMB; "nfs" -> Proto.NFS; "http", "https" -> Proto.WEBDAV; else -> return null }
+        val title = plainName(name).ifBlank { host }
+        return Server(proto = proto, name = if (list.none { it.name.equals(title, true) }) title else "$title (${from?.name ?: host})",
+            host = host, path = u.encodedPath.orEmpty().trim('/'), port = u.port.coerceAtLeast(0), https = u.scheme != "http",
+            user = from?.user.orEmpty(), domain = from?.domain.orEmpty(), sealedPassword = from?.sealedPassword.orEmpty())
+    }
     /** The saved server a link belongs to: the closest address when one computer is saved more than once. */
     fun forUri(uri: String) = list.filter { it.owns(uri) }.let { l -> l.filter { uri.startsWith(it.rootUri(), true) }.maxByOrNull { it.rootUri().length } ?: l.firstOrNull() }
 }
